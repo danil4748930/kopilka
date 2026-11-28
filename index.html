@@ -7,16 +7,26 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
-    --bg: var(--tg-theme-bg-color, #ffffff);
-    --bg2: var(--tg-theme-secondary-bg-color, #f1f2f6);
-    --text: var(--tg-theme-text-color, #111);
-    --hint: var(--tg-theme-hint-color, #8a8f98);
-    --accent: var(--tg-theme-button-color, #2f80ed);
-    --accent-text: var(--tg-theme-button-text-color, #fff);
-    --ok: #27ae60;
-    --warn: #e67e22;
-    --bad: #e74c3c;
+    /* всегда тёмная тема, независимо от темы Telegram */
+    color-scheme: dark;
+    --bg: #1c2230;
+    --bg2: #11151f;
+    --field: #252c3d;
+    --text: #e8ecf3;
+    --hint: #8b93a7;
+    --accent: #4f8cff;
+    --accent-text: #ffffff;
+    --ok: #34c77b;
+    --warn: #f0a04b;
+    --bad: #ff5d5d;
   }
+  input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.8); }
+  .stat.big { grid-column: 1 / -1; background: color-mix(in srgb, var(--ok) 14%, var(--bg2)); }
+  .stat.big b { font-size: 24px; color: var(--ok); }
+  .edit { background: none; border: 0; color: var(--accent); font-size: 13px; padding: 0; margin: 6px 0 0; width: auto; font-weight: 500; }
+  .editrow { display: flex; gap: 8px; margin-top: 8px; }
+  .editrow input { flex: 1; }
+  .editrow button { width: auto; margin: 0; padding: 10px 14px; }
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 16px; background: var(--bg2); color: var(--text);
@@ -30,7 +40,7 @@
   input, select {
     width: 100%; padding: 10px 12px; font-size: 16px; border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--hint) 35%, transparent);
-    background: var(--bg2); color: var(--text);
+    background: var(--field); color: var(--text);
   }
   input[type=range] { padding: 0; border: none; background: none; accent-color: var(--accent); }
   .row { display: flex; gap: 10px; }
@@ -73,12 +83,12 @@
 <div id="calc">
   <div class="card">
     <h2>Параметры</h2>
-    <label>Сколько у меня сбережений, ₽</label>
-    <input id="savings" type="number" inputmode="numeric" placeholder="например 300000">
+    <label>Сколько сейчас в копилке, €</label>
+    <input id="savings" type="number" inputmode="decimal" placeholder="например 5000">
 
     <label>Сумма кредита <span class="val" id="amountVal"></span></label>
-    <input id="amount" type="number" inputmode="numeric" value="50000">
-    <input id="amountRange" type="range" min="1000" max="300000" step="1000" value="50000">
+    <input id="amount" type="number" inputmode="decimal" value="1000">
+    <input id="amountRange" type="range" min="50" max="10000" step="50" value="1000">
 
     <label>Срок, месяцев <span class="val" id="monthsVal"></span></label>
     <input id="months" type="range" min="1" max="36" step="1" value="6">
@@ -114,6 +124,14 @@
   <div class="card">
     <h2>Мой кредит</h2>
     <div class="stats">
+      <div class="stat big">
+        <b id="aBank">—</b><span>🐷 сейчас в копилке</span>
+        <button class="edit" id="bankEditBtn">✏️ изменить</button>
+        <div class="editrow hidden" id="bankEdit">
+          <input id="bankInput" type="number" inputmode="decimal" placeholder="сколько в копилке, €">
+          <button id="bankSave">OK</button>
+        </div>
+      </div>
       <div class="stat"><b id="aLeft">—</b><span>осталось вернуть</span></div>
       <div class="stat"><b id="aNext">—</b><span id="aNextLbl">следующий платёж</span></div>
     </div>
@@ -131,10 +149,14 @@
 
 <script>
 const tg = window.Telegram?.WebApp;
-if (tg) { tg.ready(); tg.expand(); }
+if (tg) {
+  tg.ready(); tg.expand();
+  try { tg.setHeaderColor('#11151f'); tg.setBackgroundColor('#11151f'); } catch {}
+}
 
 const $ = id => document.getElementById(id);
-const fmt = n => Math.round(n).toLocaleString('ru-RU') + ' ₽';
+const cents = n => (Math.round(n * 100) / 100) || 0;   // || 0 убирает «-0»
+const fmt = n => cents(n).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' €';
 const fmtDate = s => new Date(s + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 const todayStr = () => { const d = new Date(); return iso(d); };
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -173,13 +195,13 @@ function addMonths(dateStr, k) {
 function buildSchedule(amount, months, ratePct, firstDate) {
   const r = ratePct / 100 / 12;
   const pay = r === 0 ? amount / months : amount * r / (1 - Math.pow(1 + r, -months));
-  const payRounded = Math.ceil(pay);
+  const payRounded = Math.ceil(pay * 100 - 1e-9) / 100;   // до центов вверх
   let rest = amount;
   const list = [];
   for (let i = 0; i < months; i++) {
     const interest = rest * r;
     let p = payRounded;
-    if (i === months - 1) p = Math.round(rest + interest);
+    if (i === months - 1) p = cents(rest + interest);
     rest = rest + interest - p;
     list.push({ n: i + 1, date: addMonths(firstDate, i), amount: p, paid: false });
   }
@@ -206,11 +228,12 @@ function renderCalc() {
   $('amountVal').textContent = fmt(c.amount);
   $('monthsVal').textContent = c.months + ' мес.';
   $('rateVal').textContent = c.rate + '%';
-  if (c.savings > 0) $('amountRange').max = Math.max(c.savings, 1000);
+  if (c.savings > 0) $('amountRange').max = Math.max(c.savings, 100);
 
   const warn = [];
+  if (c.savings <= 0) warn.push('Укажи, сколько сейчас в копилке.');
   if (c.amount <= 0) warn.push('Укажи сумму кредита.');
-  if (c.savings > 0 && c.amount > c.savings) warn.push('Сумма больше, чем есть в сбережениях.');
+  if (c.savings > 0 && c.amount > c.savings) warn.push('Сумма больше, чем есть в копилке.');
   if (c.firstDate < todayStr()) warn.push('Дата первого платежа уже прошла.');
   $('calcWarn').textContent = warn.join(' ');
   $('calcWarn').classList.toggle('hidden', !warn.length);
@@ -242,12 +265,32 @@ $('takeBtn').addEventListener('click', () => {
 // ---------- активный кредит ----------
 function save() { store.set(JSON.stringify(plan)); }
 
+// в копилке = было − взял + вернул + ручная поправка (если сам докладывал/снимал)
+function bankNow() {
+  const paid = plan.payments.filter(p => p.paid).reduce((a, p) => a + p.amount, 0);
+  return (plan.savings || 0) - plan.amount + paid + (plan.extra || 0);
+}
+
+$('bankEditBtn').addEventListener('click', () => {
+  $('bankEdit').classList.toggle('hidden');
+  $('bankInput').value = cents(bankNow());
+  $('bankInput').focus();
+});
+$('bankSave').addEventListener('click', () => {
+  const v = Number($('bankInput').value);
+  if (!isFinite(v) || $('bankInput').value === '') return;
+  plan.extra = (plan.extra || 0) + (v - bankNow());
+  $('bankEdit').classList.add('hidden');
+  save(); haptic('success'); renderActive();
+});
+
 function renderActive() {
   const today = todayStr();
   const total = plan.payments.reduce((a, p) => a + p.amount, 0);
   const paid = plan.payments.filter(p => p.paid).reduce((a, p) => a + p.amount, 0);
   const next = plan.payments.find(p => !p.paid);
 
+  $('aBank').textContent = fmt(bankNow());
   $('aLeft').textContent = fmt(total - paid);
   if (next) {
     $('aNext').textContent = fmt(next.amount);
