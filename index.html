@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Кредит у себя</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --bg2: var(--tg-theme-secondary-bg-color, #f1f2f6);
+    --text: var(--tg-theme-text-color, #111);
+    --hint: var(--tg-theme-hint-color, #8a8f98);
+    --accent: var(--tg-theme-button-color, #2f80ed);
+    --accent-text: var(--tg-theme-button-text-color, #fff);
+    --ok: #27ae60;
+    --warn: #e67e22;
+    --bad: #e74c3c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; background: var(--bg2); color: var(--text);
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  h1 { font-size: 20px; margin: 4px 0 12px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  .card { background: var(--bg); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  label { display: block; font-size: 13px; color: var(--hint); margin: 10px 0 4px; }
+  label:first-of-type { margin-top: 0; }
+  input, select {
+    width: 100%; padding: 10px 12px; font-size: 16px; border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--hint) 35%, transparent);
+    background: var(--bg2); color: var(--text);
+  }
+  input[type=range] { padding: 0; border: none; background: none; accent-color: var(--accent); }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; min-width: 0; }
+  .val { float: right; color: var(--text); font-weight: 600; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: var(--bg2); border-radius: 10px; padding: 10px; }
+  .stat b { display: block; font-size: 18px; }
+  .stat span { font-size: 12px; color: var(--hint); }
+  .warn { color: var(--bad); font-size: 13px; margin-top: 8px; }
+  button {
+    width: 100%; padding: 12px; font-size: 16px; font-weight: 600; border: 0; border-radius: 10px;
+    background: var(--accent); color: var(--accent-text); cursor: pointer; margin-top: 10px;
+  }
+  button.ghost { background: var(--bg2); color: var(--accent); }
+  button.danger { background: var(--bg2); color: var(--bad); }
+  .progress { height: 10px; background: var(--bg2); border-radius: 6px; overflow: hidden; margin: 8px 0; }
+  .progress > div { height: 100%; background: var(--ok); width: 0; transition: width .3s; }
+  .pay { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--bg2); }
+  .pay:last-child { border-bottom: 0; }
+  .pay input { width: 22px; height: 22px; accent-color: var(--ok); flex: none; }
+  .pay .info { flex: 1; }
+  .pay .date { font-weight: 600; }
+  .pay .sub { font-size: 12px; color: var(--hint); }
+  .pay .sum { font-weight: 600; white-space: nowrap; }
+  .pay.paid .date, .pay.paid .sum { color: var(--hint); text-decoration: line-through; }
+  .pay.overdue .date { color: var(--bad); }
+  .pay.next { background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
+  .tag { font-size: 11px; padding: 2px 6px; border-radius: 6px; margin-left: 6px; background: var(--bad); color: #fff; }
+  .tag.n { background: var(--accent); color: var(--accent-text); }
+  .hidden { display: none; }
+  .hint { font-size: 12px; color: var(--hint); }
+</style>
+</head>
+<body>
+
+<h1>💰 Кредит из сбережений</h1>
+
+<!-- КАЛЬКУЛЯТОР -->
+<div id="calc">
+  <div class="card">
+    <h2>Параметры</h2>
+    <label>Сколько у меня сбережений, ₽</label>
+    <input id="savings" type="number" inputmode="numeric" placeholder="например 300000">
+
+    <label>Сумма кредита <span class="val" id="amountVal"></span></label>
+    <input id="amount" type="number" inputmode="numeric" value="50000">
+    <input id="amountRange" type="range" min="1000" max="300000" step="1000" value="50000">
+
+    <label>Срок, месяцев <span class="val" id="monthsVal"></span></label>
+    <input id="months" type="range" min="1" max="36" step="1" value="6">
+
+    <label>Процент «самому себе», % годовых <span class="val" id="rateVal"></span></label>
+    <input id="rate" type="range" min="0" max="30" step="0.5" value="0">
+    <div class="hint">Можно оставить 0. Процент — это «штраф» за то, что взял из копилки: вернёшь чуть больше, чем взял.</div>
+  </div>
+
+  <div class="card">
+    <h2>Оплата</h2>
+    <label>Дата первого платежа</label>
+    <input id="firstDate" type="date">
+    <div class="hint" style="margin-top:6px">Дальше платежи каждый месяц в это же число.</div>
+  </div>
+
+  <div class="card">
+    <h2>Итог</h2>
+    <div class="stats">
+      <div class="stat"><b id="sPay">—</b><span>платёж в месяц</span></div>
+      <div class="stat"><b id="sTotal">—</b><span>вернуть всего</span></div>
+      <div class="stat"><b id="sOver">—</b><span>переплата себе</span></div>
+      <div class="stat"><b id="sLast">—</b><span>последний платёж</span></div>
+    </div>
+    <div id="savingsLeft" class="hint" style="margin-top:10px"></div>
+    <div id="calcWarn" class="warn hidden"></div>
+    <button id="takeBtn">Взять кредит</button>
+  </div>
+</div>
+
+<!-- АКТИВНЫЙ КРЕДИТ -->
+<div id="active" class="hidden">
+  <div class="card">
+    <h2>Мой кредит</h2>
+    <div class="stats">
+      <div class="stat"><b id="aLeft">—</b><span>осталось вернуть</span></div>
+      <div class="stat"><b id="aNext">—</b><span id="aNextLbl">следующий платёж</span></div>
+    </div>
+    <div class="progress"><div id="aBar"></div></div>
+    <div class="hint" id="aProgress"></div>
+  </div>
+
+  <div class="card">
+    <h2>График платежей</h2>
+    <div id="schedule"></div>
+  </div>
+
+  <button id="closeBtn" class="danger">Удалить кредит</button>
+</div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString('ru-RU') + ' ₽';
+const fmtDate = s => new Date(s + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+const todayStr = () => { const d = new Date(); return iso(d); };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const haptic = t => tg?.HapticFeedback?.notificationOccurred?.(t);
+
+// ---------- хранилище: Telegram CloudStorage, иначе localStorage ----------
+const KEY = 'selfloan_v1';
+const store = {
+  get() {
+    return new Promise(res => {
+      const local = () => { try { res(localStorage.getItem(KEY)); } catch { res(null); } };
+      if (tg?.CloudStorage && tg.isVersionAtLeast?.('6.9')) {
+        tg.CloudStorage.getItem(KEY, (err, v) => err ? local() : res(v || null));
+      } else local();
+    });
+  },
+  set(v) {
+    try { localStorage.setItem(KEY, v); } catch {}
+    if (tg?.CloudStorage && tg.isVersionAtLeast?.('6.9')) tg.CloudStorage.setItem(KEY, v);
+  },
+  del() {
+    try { localStorage.removeItem(KEY); } catch {}
+    if (tg?.CloudStorage && tg.isVersionAtLeast?.('6.9')) tg.CloudStorage.removeItem(KEY);
+  }
+};
+
+// ---------- расчёт ----------
+function addMonths(dateStr, k) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const target = new Date(y, m - 1 + k, 1);
+  const last = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(d, last));
+  return iso(target);
+}
+
+function buildSchedule(amount, months, ratePct, firstDate) {
+  const r = ratePct / 100 / 12;
+  const pay = r === 0 ? amount / months : amount * r / (1 - Math.pow(1 + r, -months));
+  const payRounded = Math.ceil(pay);
+  let rest = amount;
+  const list = [];
+  for (let i = 0; i < months; i++) {
+    const interest = rest * r;
+    let p = payRounded;
+    if (i === months - 1) p = Math.round(rest + interest);
+    rest = rest + interest - p;
+    list.push({ n: i + 1, date: addMonths(firstDate, i), amount: p, paid: false });
+  }
+  return list;
+}
+
+// ---------- калькулятор ----------
+let plan = null;
+
+function defaultFirstDate() { return addMonths(todayStr(), 1); }
+
+function readCalc() {
+  return {
+    savings: Number($('savings').value) || 0,
+    amount: Math.max(0, Number($('amount').value) || 0),
+    months: Number($('months').value),
+    rate: Number($('rate').value),
+    firstDate: $('firstDate').value || defaultFirstDate(),
+  };
+}
+
+function renderCalc() {
+  const c = readCalc();
+  $('amountVal').textContent = fmt(c.amount);
+  $('monthsVal').textContent = c.months + ' мес.';
+  $('rateVal').textContent = c.rate + '%';
+  if (c.savings > 0) $('amountRange').max = Math.max(c.savings, 1000);
+
+  const warn = [];
+  if (c.amount <= 0) warn.push('Укажи сумму кредита.');
+  if (c.savings > 0 && c.amount > c.savings) warn.push('Сумма больше, чем есть в сбережениях.');
+  if (c.firstDate < todayStr()) warn.push('Дата первого платежа уже прошла.');
+  $('calcWarn').textContent = warn.join(' ');
+  $('calcWarn').classList.toggle('hidden', !warn.length);
+  $('takeBtn').disabled = warn.length > 0;
+  $('takeBtn').style.opacity = warn.length ? .5 : 1;
+
+  if (c.amount <= 0) return;
+  const s = buildSchedule(c.amount, c.months, c.rate, c.firstDate);
+  const total = s.reduce((a, p) => a + p.amount, 0);
+  $('sPay').textContent = fmt(s[0].amount);
+  $('sTotal').textContent = fmt(total);
+  $('sOver').textContent = fmt(total - c.amount);
+  $('sLast').textContent = new Date(s.at(-1).date + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: '2-digit' });
+  $('savingsLeft').textContent = c.savings > 0
+    ? `После кредита в копилке останется ${fmt(c.savings - c.amount)}, к ${fmtDate(s.at(-1).date)} будет ${fmt(c.savings - c.amount + total)}.`
+    : '';
+}
+
+['savings','amount','months','rate','firstDate'].forEach(id =>
+  $(id).addEventListener('input', () => { if (id === 'amount') $('amountRange').value = $('amount').value; renderCalc(); }));
+$('amountRange').addEventListener('input', e => { $('amount').value = e.target.value; renderCalc(); });
+
+$('takeBtn').addEventListener('click', () => {
+  const c = readCalc();
+  plan = { ...c, created: todayStr(), payments: buildSchedule(c.amount, c.months, c.rate, c.firstDate) };
+  save(); haptic('success'); render();
+});
+
+// ---------- активный кредит ----------
+function save() { store.set(JSON.stringify(plan)); }
+
+function renderActive() {
+  const today = todayStr();
+  const total = plan.payments.reduce((a, p) => a + p.amount, 0);
+  const paid = plan.payments.filter(p => p.paid).reduce((a, p) => a + p.amount, 0);
+  const next = plan.payments.find(p => !p.paid);
+
+  $('aLeft').textContent = fmt(total - paid);
+  if (next) {
+    $('aNext').textContent = fmt(next.amount);
+    const days = Math.round((new Date(next.date + 'T00:00:00') - new Date(today + 'T00:00:00')) / 864e5);
+    $('aNextLbl').textContent = days < 0 ? `просрочен на ${-days} дн.` : days === 0 ? 'сегодня!' : `через ${days} дн. · ${fmtDate(next.date)}`;
+  } else {
+    $('aNext').textContent = '🎉';
+    $('aNextLbl').textContent = 'кредит закрыт';
+  }
+  $('aBar').style.width = (paid / total * 100) + '%';
+  $('aProgress').textContent = `Вернул в копилку ${fmt(paid)} из ${fmt(total)} · ${plan.payments.filter(p => p.paid).length}/${plan.payments.length} платежей`;
+
+  $('schedule').innerHTML = plan.payments.map((p, i) => {
+    const overdue = !p.paid && p.date < today;
+    const isNext = next && p === next;
+    return `<label class="pay ${p.paid ? 'paid' : ''} ${overdue ? 'overdue' : ''} ${isNext ? 'next' : ''}">
+      <input type="checkbox" data-i="${i}" ${p.paid ? 'checked' : ''}>
+      <div class="info">
+        <div class="date">${fmtDate(p.date)}${overdue ? '<span class="tag">просрочен</span>' : isNext ? '<span class="tag n">следующий</span>' : ''}</div>
+        <div class="sub">Платёж ${p.n} из ${plan.payments.length}${p.paidAt ? ' · оплачен ' + fmtDate(p.paidAt) : ''}</div>
+      </div>
+      <div class="sum">${fmt(p.amount)}</div>
+    </label>`;
+  }).join('');
+
+  $('schedule').querySelectorAll('input').forEach(cb => cb.addEventListener('change', e => {
+    const p = plan.payments[e.target.dataset.i];
+    p.paid = e.target.checked;
+    p.paidAt = p.paid ? todayStr() : undefined;
+    save(); haptic(p.paid ? 'success' : 'warning'); renderActive();
+  }));
+}
+
+$('closeBtn').addEventListener('click', () => {
+  const doIt = ok => { if (!ok) return; plan = null; store.del(); render(); };
+  if (tg?.showConfirm && tg.isVersionAtLeast?.('6.2')) tg.showConfirm('Удалить кредит и весь график?', doIt);
+  else doIt(confirm('Удалить кредит и весь график?'));
+});
+
+// ---------- старт ----------
+function render() {
+  $('calc').classList.toggle('hidden', !!plan);
+  $('active').classList.toggle('hidden', !plan);
+  plan ? renderActive() : renderCalc();
+}
+
+$('firstDate').value = defaultFirstDate();
+$('firstDate').min = todayStr();
+store.get().then(v => {
+  try { plan = v ? JSON.parse(v) : null; } catch { plan = null; }
+  render();
+});
+</script>
+</body>
+</html>
