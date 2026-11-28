@@ -50,6 +50,15 @@
   .dots span { width: 7px; height: 7px; border-radius: 4px; background: var(--line); transition: all .2s; cursor: pointer; }
   .dots span.on { background: var(--accent); width: 20px; }
   .link { background: none; color: var(--accent); padding: 10px 0 0; font-weight: 500; }
+  .goal { margin-top: 12px; }
+  .gbar { height: 6px; background: rgba(255,255,255,.18); border-radius: 4px; overflow: hidden; margin-top: 5px; }
+  .gbar > div { height: 100%; background: #fff; border-radius: 4px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
+  .stats b { font-size: 17px; }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .switch input { width: 46px; height: 26px; accent-color: var(--accent); flex: none; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .row2 label { margin-top: 10px; }
 
   /* кнопки и поля */
   button { font: inherit; border: 0; border-radius: 12px; padding: 12px; width: 100%; font-weight: 600; cursor: pointer; background: var(--accent); color: #fff; }
@@ -224,12 +233,23 @@ async function loadOld() {
 
 // ================== состояние ==================
 let S = null;
-const fresh = () => ({ v: 2, name: 'Моя копилка', savings: 0, pct: 30, monthly: 0, since: null, loans: [], ops: [], contribs: {}, seq: 1 });
+const FINE_DEF = { on: true, grace: 10, fee: 10, rate: 0.1 };
+const fresh = () => ({ v: 2, name: 'Моя копилка', savings: 0, pct: 30, monthly: 0, since: null, loans: [], ops: [], contribs: {}, seq: 1, fine: { ...FINE_DEF }, goal: null });
+
+// штраф: после льготы — разово fee € + rate% в день от просроченной суммы
+function fineFor(date, amount) {
+  const f = S.fine; if (!f?.on) return 0;
+  const late = -daysTo(date) - f.grace;
+  return late > 0 ? cents(f.fee + amount * f.rate / 100 * late) : 0;
+}
+// сколько дней осталось до начала штрафа (если платёж уже просрочен)
+const graceLeft = date => S.fine?.on ? S.fine.grace + daysTo(date) : null;
 
 const unpaid = l => l.pays.filter(p => !p.paid);
 const loanDebt = l => cents(unpaid(l).reduce((a, p) => a + p.a, 0));
+const loanFines = l => cents(unpaid(l).reduce((a, p) => a + fineFor(p.d, p.a), 0));
 const activeLoans = () => S.loans.filter(l => unpaid(l).length);
-const debt = () => cents(S.loans.reduce((a, l) => a + loanDebt(l), 0));
+const debt = () => cents(S.loans.reduce((a, l) => a + loanDebt(l) + loanFines(l), 0));
 const cushion = () => cents(S.savings + debt());
 const limit = () => Math.floor(cushion() * S.pct / 100);
 const avail = () => Math.max(0, cents(limit() - debt()));
@@ -241,10 +261,10 @@ function nextMonthlyYM() {
 }
 function obligations() {
   const list = [];
-  activeLoans().forEach(l => { const p = unpaid(l)[0]; list.push({ kind: 'loan', id: l.id, title: l.name, date: p.d, amount: p.a }); });
+  activeLoans().forEach(l => { const p = unpaid(l)[0]; list.push({ kind: 'loan', id: l.id, title: l.name, date: p.d, amount: p.a, fine: fineFor(p.d, p.a) }); });
   if (S.monthly > 0 && S.since) {
     for (let ym = S.since; ym <= dueYM(); ym = ymAdd(ym, 1))
-      if (!(ym in S.contribs)) list.push({ kind: 'monthly', title: 'Ежемесячное вложение', ym, date: payday(ym), amount: S.monthly });
+      if (!(ym in S.contribs)) list.push({ kind: 'monthly', title: 'Ежемесячное вложение', ym, date: payday(ym), amount: S.monthly, fine: fineFor(payday(ym), S.monthly) });
   }
   return list.sort((a, b) => (a.date < b.date ? -1 : 1));
 }
@@ -258,9 +278,11 @@ const act = {
   monthly(amount) {
     const ym = nextMonthlyYM();
     if (!ym) return 'Вложения уже внесены наперёд.';
-    if (!(amount >= S.monthly)) return `Минимум ${fmt(S.monthly)}.`;
-    S.contribs[ym] = amount; S.savings = cents(S.savings + amount);
-    addOp('monthly', amount, { m: ym });
+    const fine = fineFor(payday(ym), S.monthly);
+    if (!(amount >= S.monthly + fine)) return fine ? `Минимум ${fmt(S.monthly + fine)} (вложение + штраф ${fmt(fine)}).` : `Минимум ${fmt(S.monthly)}.`;
+    S.contribs[ym] = cents(amount - fine); S.savings = cents(S.savings + amount);
+    addOp('monthly', amount - fine, { m: ym });
+    if (fine) addOp('fine', fine, { l: 'вложение за ' + monthName(ym) });
   },
   topup(amount) {
     if (!(amount > 0)) return 'Введи сумму.';
@@ -283,8 +305,11 @@ const act = {
   pay(id) {
     const l = S.loans.find(x => x.id === id); const p = l && unpaid(l)[0];
     if (!p) return 'Нечего гасить.';
-    p.paid = true; p.pd = today(); S.savings = cents(S.savings + p.a);
+    const fine = fineFor(p.d, p.a);
+    p.paid = true; p.pd = today(); p.fine = fine || undefined;
+    S.savings = cents(S.savings + p.a + fine);
     addOp('pay', p.a, { l: l.name });
+    if (fine) addOp('fine', fine, { l: l.name });
     if (!unpaid(l).length) addOp('closed', l.amount, { l: l.name });
   },
   early(id, amount) {
@@ -366,6 +391,16 @@ function savingsCard() {
     <div class="top"><span>${esc(S.name)}</span><span>💰 Сбережения</span></div>
     <div class="sum">${fmt(S.savings)}</div>
     ${d > 0 ? `<div class="minus">−${fmt(d)} в кредите</div><div class="sub">Вся подушка: ${fmt(cushion())}</div>` : `<div class="sub">Долгов нет 👌</div>`}
+    ${goalLine()}
+  </div>`;
+}
+// цель на карте сбережений
+function goalLine() {
+  const g = S.goal; if (!g) return '';
+  const pr = Math.min(100, S.savings / g.amount * 100);
+  return `<div class="goal">
+    <div class="sub" style="display:flex;justify-content:space-between"><span>🎯 ${esc(g.name)}</span><span>${pr >= 100 ? 'цель достигнута 🎉' : Math.floor(pr) + '% из ' + fmt(g.amount)}</span></div>
+    <div class="gbar"><div style="width:${pr}%"></div></div>
   </div>`;
 }
 function creditCard() {
@@ -384,9 +419,15 @@ function obligationItem(o) {
   const n = daysTo(o.date), cls = n < 0 ? 'late' : n <= 3 ? 'soon' : '';
   return `<div class="item ${cls}">
     <div class="ic">${o.kind === 'loan' ? '💳' : '💰'}</div>
-    <div class="mid"><div class="t">${esc(o.title)}</div><div class="s">${o.kind === 'monthly' ? monthName(o.ym) + ' · ' : ''}${whenText(o.date)}</div></div>
-    <div class="r">${fmt(o.amount)}<br><button class="small" data-pay='${o.kind === 'loan' ? o.id : 'm'}'>Внести</button></div>
+    <div class="mid"><div class="t">${esc(o.title)}</div><div class="s">${o.kind === 'monthly' ? monthName(o.ym) + ' · ' : ''}${whenText(o.date)}${fineNote(o)}</div></div>
+    <div class="r">${fmt(o.amount + (o.fine || 0))}<br><button class="small" data-pay='${o.kind === 'loan' ? o.id : 'm'}'>Внести</button></div>
   </div>`;
+}
+// подпись о штрафе: уже начислен или через сколько дней начнётся
+function fineNote(o) {
+  if (o.fine) return ` · <b>штраф ${fmt(o.fine)}</b>`;
+  const g = graceLeft(o.date);
+  return daysTo(o.date) < 0 && g !== null ? ` · штраф через ${g + 1} дн.` : '';
 }
 function bindPayButtons(root) {
   root.querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', () => {
@@ -399,7 +440,7 @@ function bannerFor(obs, okText) {
   const first = obs[0];
   if (!first) return okText ? `<div class="banner ok">✅ ${okText}</div>` : '';
   const n = daysTo(first.date);
-  if (n < 0) return `<div class="banner late">⚠️ Просрочено: ${esc(first.title)} — ${fmt(first.amount)}</div>`;
+  if (n < 0) return `<div class="banner late">⚠️ Просрочено: ${esc(first.title)} — ${fmt(first.amount + first.fine)}${first.fine ? ` (в т.ч. штраф ${fmt(first.fine)})` : graceLeft(first.date) !== null ? `<br><span style="font-weight:400">Штраф начнётся через ${graceLeft(first.date) + 1} дн.</span>` : ''}</div>`;
   if (n <= 3) return `<div class="banner soon">⏰ Платёж ${whenText(first.date)}: ${fmt(first.amount)}</div>`;
   return '';
 }
@@ -469,7 +510,10 @@ function detailsCredit() {
       ${S.loans.length ? '<button class="link" id="bLoans">Все кредиты и графики →</button>' : ''}</div>
     <h2>Как считается лимит</h2>
     <div class="box hint">${S.pct}% от всей подушки ${fmt(cushion())} = <b style="color:var(--text)">${fmt(limit())}</b>.
-      Из них занято ${fmt(debt())}, свободно ${fmt(avail())}. Процент меняется в ⚙️ Настройках.</div>`;
+      Из них занято ${fmt(debt())}, свободно ${fmt(avail())}. Процент меняется в ⚙️ Настройках.</div>
+    ${S.fine.on ? `<h2>Если просрочить</h2>
+    <div class="box hint">${S.fine.grace} дн. льготы после срока, потом разово <b style="color:var(--text)">${fmt(S.fine.fee)}</b>
+      и <b style="color:var(--text)">${S.fine.rate}% в день</b> от просроченной суммы, пока не внесёшь. Штраф добавляется к долгу.</div>` : ''}`;
   $('#bTake').onclick = sheetTake;
   if ($('#bLoans')) $('#bLoans').onclick = () => { tab = 'credit'; render(); window.scrollTo(0, 0); };
   bindPayButtons($('#details'));
@@ -493,22 +537,23 @@ function renderCredit() {
 }
 function loanBox(l) {
   const d = loanDebt(l), total = cents(l.pays.reduce((a, p) => a + p.a, 0)), paid = cents(total - d);
-  const next = unpaid(l)[0], n = daysTo(next.d);
+  const next = unpaid(l)[0], n = daysTo(next.d), nf = fineFor(next.d, next.a), lf = loanFines(l);
   return `<div class="box loan">
-    <h3><span>${esc(l.name)}</span><span>${fmt(d)}</span></h3>
+    <h3><span>${esc(l.name)}</span><span>${fmt(d + lf)}</span></h3>
+    ${lf ? `<div class="hint" style="color:var(--bad)">в т.ч. штрафы ${fmt(lf)}</div>` : ''}
     <div class="hint">взято ${fmt(l.amount)} · ${dShort(l.created)}</div>
     <div class="progress"><div style="width:${total ? paid / total * 100 : 0}%"></div></div>
     <div class="hint">Вернул ${fmt(paid)} из ${fmt(total)} · осталось платежей: ${unpaid(l).length}</div>
     <div class="item ${n < 0 ? 'late' : n <= 3 ? 'soon' : ''}" style="padding-bottom:0">
-      <div class="mid"><div class="t">Следующий: ${fmt(next.a)}</div><div class="s">${whenText(next.d)}</div></div>
+      <div class="mid"><div class="t">Следующий: ${fmt(next.a + nf)}</div><div class="s">${whenText(next.d)}${fineNote({ date: next.d, fine: nf })}</div></div>
     </div>
     <div class="btns">
-      <button data-lpay="${l.id}">Внести ${fmt(next.a)}</button>
+      <button data-lpay="${l.id}">Внести ${fmt(next.a + nf)}</button>
       <button class="ghost" data-early="${l.id}">Досрочно</button>
     </div>
     <button class="ghost small" style="margin-top:8px" data-sched="${l.id}">График платежей ▾</button>
     <div class="sched hidden" id="sc${l.id}">${l.pays.map(p => `
-      <div class="${p.paid ? 'paid' : p === next ? 'next' : ''}"><span>${dFull(p.d)} ${new Date(p.d).getFullYear()}</span><span>${fmt(p.a)}</span></div>`).join('')}</div>
+      <div class="${p.paid ? 'paid' : p === next ? 'next' : ''}"><span>${dFull(p.d)} ${new Date(p.d).getFullYear()}</span><span>${fmt(p.a)}${p.fine ? ` <span style="color:var(--bad)">+${fmt(p.fine)}</span>` : ''}</span></div>`).join('')}</div>
   </div>`;
 }
 
@@ -516,16 +561,26 @@ const OPS = {
   start: ['🏁', 'Старт копилки', 1], monthly: ['💰', 'Ежемесячное вложение', 1], topup: ['➕', 'Пополнение', 1],
   loan: ['💳', 'Взял в кредит', -1], pay: ['✅', 'Платёж по кредиту', 1], early: ['⚡', 'Досрочное погашение', 1],
   closed: ['🎉', 'Кредит закрыт', 0], del: ['🗑️', 'Кредит удалён (долг списан)', 0], fix: ['✏️', 'Исправление баланса', 1],
+  fine: ['⚠️', 'Штраф за просрочку', 1],
 };
 function renderHistory() {
   const sum = t => cents(S.ops.filter(o => o.t === t).reduce((a, o) => a + o.a, 0));
+  const cnt = t => S.ops.filter(o => o.t === t).length;
+  const start = S.ops.filter(o => o.t === 'start').at(-1);
+  const months = cnt('monthly');
+  const onTime = S.loans.flatMap(l => l.pays).filter(p => p.paid);
+  const okPays = onTime.filter(p => p.pd <= p.d).length;
   $('#page').innerHTML = `
     <h1>История</h1>
-    <div class="box" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <div class="box stats">
       <div><b>${fmt(sum('monthly') + sum('topup'))}</b><div class="hint">вложено всего</div></div>
-      <div><b>${fmt(sum('pay') + sum('early'))}</b><div class="hint">возвращено кредитов</div></div>
-      <div><b>${S.ops.filter(o => o.t === 'loan').length}</b><div class="hint">кредитов взято</div></div>
-      <div><b>${S.ops.filter(o => o.t === 'closed').length}</b><div class="hint">кредитов закрыто</div></div>
+      <div><b>${months ? fmt((sum('monthly')) / months) : '—'}</b><div class="hint">в среднем за месяц</div></div>
+      <div><b>${fmt(sum('loan'))}</b><div class="hint">взято в кредит (${cnt('loan')} шт.)</div></div>
+      <div><b>${fmt(sum('pay') + sum('early'))}</b><div class="hint">возвращено</div></div>
+      <div><b>${cnt('closed')}</b><div class="hint">кредитов закрыто</div></div>
+      <div><b>${onTime.length ? Math.round(okPays / onTime.length * 100) + '%' : '—'}</b><div class="hint">платежей в срок</div></div>
+      <div><b style="color:${sum('fine') ? 'var(--bad)' : 'inherit'}">${fmt(sum('fine'))}</b><div class="hint">штрафов уплачено</div></div>
+      <div><b>${start ? (cushion() - start.a >= 0 ? '+' : '−') + fmt(Math.abs(cushion() - start.a)) : '—'}</b><div class="hint">рост подушки с ${start ? dShort(start.d) : 'старта'}</div></div>
     </div>
     <div class="box">${S.ops.length ? S.ops.map(opItem).join('') : '<div class="empty">Пока пусто</div>'}</div>`;
 }
@@ -552,6 +607,30 @@ function renderSettings() {
       <input id="sPct" type="range" min="5" max="50" step="5" value="${S.pct}">
       <div class="hint">Процент от всей подушки (сбережения + долг). Максимум 50%.</div>
       <button id="sSave" style="margin-top:14px">Сохранить</button>
+    </div>
+
+    <h2>🎯 Цель копилки</h2>
+    <div class="box">
+      <label>На что копишь</label>
+      <input id="gName" maxlength="30" value="${esc(S.goal?.name || '')}" placeholder="например Ноутбук">
+      <label>Сумма, €</label>
+      <input id="gSum" inputmode="decimal" value="${S.goal?.amount || ''}" placeholder="например 1500">
+      <div class="btns">
+        <button id="gSave">Сохранить цель</button>
+        ${S.goal ? '<button class="ghost" id="gDel">Убрать</button>' : ''}
+      </div>
+    </div>
+
+    <h2>⚠️ Штрафы за просрочку</h2>
+    <div class="box">
+      <div class="switch"><span>Начислять штрафы</span><input type="checkbox" id="fOn" ${S.fine.on ? 'checked' : ''}></div>
+      <div class="row2">
+        <div><label>Льгота, дн.</label><input id="fGrace" inputmode="numeric" value="${S.fine.grace}"></div>
+        <div><label>Разово, €</label><input id="fFee" inputmode="decimal" value="${S.fine.fee}"></div>
+        <div><label>Пеня, %/день</label><input id="fRate" inputmode="decimal" value="${S.fine.rate}"></div>
+      </div>
+      <div class="hint" style="margin-top:8px">Если платёж не внесён через ${S.fine.grace} дн. после срока — разово ${fmt(S.fine.fee)} и ещё ${S.fine.rate}% в день от просроченной суммы. Касается и кредитов, и ежемесячного вложения. Штраф тоже идёт в копилку.</div>
+      <button class="ghost" id="fSave" style="margin-top:10px">Сохранить правила</button>
     </div>
 
     <h2>Удалить кредит</h2>
@@ -587,6 +666,18 @@ function renderSettings() {
     S.monthly = m;
     S.pct = Math.min(50, Math.max(5, Number($('#sPct').value)));
     await save(); haptic('success'); toast('Сохранено ✓'); render();
+  };
+  $('#gSave').onclick = async () => {
+    const name = $('#gName').value.trim(), amount = money($('#gSum').value);
+    if (!name || !(amount > 0)) { haptic('error'); return toast('Впиши название и сумму'); }
+    S.goal = { name, amount }; await save(); haptic('success'); toast('Цель сохранена 🎯'); render();
+  };
+  if ($('#gDel')) $('#gDel').onclick = async () => { S.goal = null; await save(); toast('Цель убрана'); render(); };
+  $('#fSave').onclick = async () => {
+    const grace = parseInt($('#fGrace').value, 10), fee = money($('#fFee').value), rate = money($('#fRate').value);
+    if (!(grace >= 0 && grace <= 60) || !(fee >= 0) || !(rate >= 0 && rate <= 5)) { haptic('error'); return toast('Проверь значения (льгота 0–60, пеня до 5%)'); }
+    S.fine = { on: $('#fOn').checked, grace, fee, rate };
+    await save(); haptic('success'); toast('Правила сохранены'); render();
   };
   if (loans.length) $('#dGo').onclick = async () => {
     const l = S.loans.find(x => x.id === Number($('#dLoan').value));
@@ -651,10 +742,12 @@ function sheetTopup() {
       const set = k => {
         kind = k;
         bg.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
-        bg.querySelector('#tHint').textContent = k === 'monthly'
-          ? `Обязательное вложение за ${monthName(nm)} (срок ${dFull(payday(nm))}). Минимум ${fmt(S.monthly)}.`
+        const fine = nm ? fineFor(payday(nm), S.monthly) : 0;
+        bg.querySelector('#tHint').innerHTML = k === 'monthly'
+          ? `Обязательное вложение за ${monthName(nm)} (срок ${dFull(payday(nm))}). Минимум ${fmt(S.monthly + fine)}.` +
+            (fine ? `<br><b style="color:var(--bad)">В т.ч. штраф за просрочку ${fmt(fine)}</b>` : '')
           : (S.monthly > 0 ? (nm ? 'Сверх обязательного.' : 'Ежемесячные вложения уже внесены наперёд.') : 'Сумму обязательного вложения можно задать в Настройках.');
-        bg.querySelector('#tSum').value = k === 'monthly' ? S.monthly : '';
+        bg.querySelector('#tSum').value = k === 'monthly' ? cents(S.monthly + fine) : '';
       };
       bg.querySelectorAll('[data-k]').forEach(b => b.onclick = () => set(b.dataset.k));
       set(kind);
@@ -690,12 +783,13 @@ function sheetTake() {
     });
 }
 function sheetPay(id) {
-  const l = S.loans.find(x => x.id === id), p = unpaid(l)[0];
+  const l = S.loans.find(x => x.id === id), p = unpaid(l)[0], fine = fineFor(p.d, p.a);
   form(`<h2>Платёж по кредиту</h2>
     <div class="box" style="background:var(--field)"><b>${esc(l.name)}</b><br>
     <span class="hint">Платёж за ${dFull(p.d)} · после него долг ${fmt(loanDebt(l) - p.a)}</span></div>
-    <div style="font-size:28px;font-weight:700;text-align:center;margin:8px 0">${fmt(p.a)}</div>
-    <button data-go>Внёс ${fmt(p.a)}</button>`,
+    <div style="font-size:28px;font-weight:700;text-align:center;margin:8px 0">${fmt(p.a + fine)}</div>
+    ${fine ? `<div class="hint" style="text-align:center;color:var(--bad);margin-bottom:8px">${fmt(p.a)} платёж + ${fmt(fine)} штраф за ${-daysTo(p.d)} дн. просрочки</div>` : ''}
+    <button data-go>Внёс ${fmt(p.a + fine)}</button>`,
     () => run('pay', id));
 }
 function sheetEarly(id) {
@@ -715,6 +809,7 @@ function sheetEarly(id) {
   const raw = await loadRaw();
   try { S = raw ? JSON.parse(raw) : null; } catch { S = null; }
   if (!S) { S = await loadOld(); if (S) await save(); }
+  if (S) { S.fine ??= { ...FINE_DEF }; S.goal ??= null; }   // новые поля для данных из прошлой версии
   render();
 })();
 </script>
