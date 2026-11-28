@@ -42,6 +42,15 @@
   .bank .row3 span { font-size: 11px; opacity: .8; }
   .chip { width: 34px; height: 24px; border-radius: 5px; background: linear-gradient(135deg, #e8c66a, #b8923a); }
 
+  /* карусель карт на главной */
+  .carousel { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 2px 16px; scroll-padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .carousel::-webkit-scrollbar { display: none; }
+  .carousel .bank { flex: 0 0 88%; scroll-snap-align: start; margin-bottom: 0; min-height: 196px; cursor: grab; }
+  .dots { display: flex; justify-content: center; gap: 6px; margin: 10px 0 14px; }
+  .dots span { width: 7px; height: 7px; border-radius: 4px; background: var(--line); transition: all .2s; cursor: pointer; }
+  .dots span.on { background: var(--accent); width: 20px; }
+  .link { background: none; color: var(--accent); padding: 10px 0 0; font-weight: 500; }
+
   /* кнопки и поля */
   button { font: inherit; border: 0; border-radius: 12px; padding: 12px; width: 100%; font-weight: 600; cursor: pointer; background: var(--accent); color: #fff; }
   button.ghost { background: var(--field); color: var(--text); }
@@ -115,6 +124,7 @@ const tg = window.Telegram?.WebApp;
 if (tg) {
   tg.ready(); tg.expand();
   try { tg.setHeaderColor('#11151f'); tg.setBackgroundColor('#11151f'); } catch {}
+  try { tg.disableVerticalSwipes(); } catch {}   // чтобы свайпы по картам не сворачивали приложение
 }
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -384,32 +394,85 @@ function bindPayButtons(root) {
   }));
 }
 
-function renderHome() {
-  const obs = obligations();
+// плашка по ближайшему платежу из списка
+function bannerFor(obs, okText) {
   const first = obs[0];
-  let banner = '';
-  if (first) {
-    const n = daysTo(first.date);
-    if (n < 0) banner = `<div class="banner late">⚠️ Просрочен платёж: ${esc(first.title)} — ${fmt(first.amount)}</div>`;
-    else if (n <= 3) banner = `<div class="banner soon">⏰ Платёж ${whenText(first.date)}: ${fmt(first.amount)}</div>`;
-  } else if (S.monthly > 0 || S.loans.length) banner = `<div class="banner ok">✅ Все обязательные платежи внесены</div>`;
+  if (!first) return okText ? `<div class="banner ok">✅ ${okText}</div>` : '';
+  const n = daysTo(first.date);
+  if (n < 0) return `<div class="banner late">⚠️ Просрочено: ${esc(first.title)} — ${fmt(first.amount)}</div>`;
+  if (n <= 3) return `<div class="banner soon">⏰ Платёж ${whenText(first.date)}: ${fmt(first.amount)}</div>`;
+  return '';
+}
 
+let homeSlide = 0;   // какая карта открыта на главной (0 — сбережения, 1 — кредитная)
+
+function renderHome() {
   $('#page').innerHTML = `
-    ${savingsCard()}
-    ${banner}
-    <div class="btns" style="margin:0 0 6px">
-      <button id="bTop">＋ Пополнить</button>
-      <button class="ghost" id="bTake">Взять в кредит</button>
-    </div>
-    <h2>Ближайшие платежи</h2>
-    <div class="box">${obs.length ? obs.slice(0, 5).map(obligationItem).join('') :
-      `<div class="empty">Нет обязательных платежей.${S.monthly > 0 ? '' : '<br><span class="hint">Сумму ежемесячного вложения можно задать в Настройках.</span>'}</div>`}</div>
-    <h2>Кредитная карта</h2>
-    ${creditCard()}`;
+    <div class="carousel" id="car">${savingsCard()}${creditCard()}</div>
+    <div class="dots" id="dots"><span data-i="0"></span><span data-i="1"></span></div>
+    <div id="details"></div>`;
+  const car = $('#car');
+  const step = () => car.children[1].offsetLeft - car.children[0].offsetLeft;
+  car.scrollLeft = homeSlide * step();
+  const show = i => {
+    homeSlide = i;
+    document.querySelectorAll('#dots span').forEach(d => d.classList.toggle('on', Number(d.dataset.i) === i));
+    i === 0 ? detailsSavings() : detailsCredit();
+  };
+  show(homeSlide);
+  car.addEventListener('scroll', () => {
+    const i = Math.round(car.scrollLeft / step());
+    if (i !== homeSlide) { show(i); try { tg?.HapticFeedback?.selectionChanged(); } catch {} }
+  }, { passive: true });
+  const go = i => car.scrollTo({ left: i * step(), behavior: 'smooth' });
+  document.querySelectorAll('#dots span').forEach(d => d.onclick = () => go(Number(d.dataset.i)));
+  // на компьютере — листать перетаскиванием мышью
+  let drag = null, dragged = false;
+  car.addEventListener('pointerdown', e => { dragged = false; if (e.pointerType === 'mouse') drag = e.clientX; });
+  car.addEventListener('pointerup', e => {
+    if (drag === null) return;
+    const dx = e.clientX - drag; drag = null;
+    if (Math.abs(dx) > 30) { dragged = true; go(dx < 0 ? 1 : 0); }
+  });
+  car.children[0].onclick = () => !dragged && homeSlide !== 0 && go(0);
+  car.children[1].onclick = () => !dragged && homeSlide !== 1 && go(1);
+}
+
+function detailsSavings() {
+  const obs = obligations().filter(o => o.kind === 'monthly');
+  const nm = S.monthly > 0 ? nextMonthlyYM() : null;
+  const recent = S.ops.filter(o => ['start', 'monthly', 'topup', 'fix', 'loan', 'pay', 'early'].includes(o.t)).slice(0, 5);
+  $('#details').innerHTML = `
+    ${bannerFor(obs, S.monthly > 0 ? 'Ежемесячное вложение внесено' : '')}
+    <button id="bTop">＋ Пополнить сбережения</button>
+    <h2>Ежемесячное вложение</h2>
+    <div class="box">${S.monthly > 0
+      ? (obs.length ? obs.map(obligationItem).join('')
+        : `<div class="item"><div class="ic">✅</div><div class="mid"><div class="t">${fmt(S.monthly)} в месяц</div>
+           <div class="s">${nm ? `следующее — за ${monthName(nm)}, до ${dFull(payday(nm))}` : 'внесено наперёд'}</div></div></div>`)
+      : '<div class="empty">Не задано.<br><span class="hint">Сумму можно указать в ⚙️ Настройках.</span></div>'}</div>
+    <h2>Последние операции</h2>
+    <div class="box">${recent.length ? recent.map(opItem).join('') : '<div class="empty">Пока пусто</div>'}
+      <button class="link" id="bHist">Вся история →</button></div>`;
   $('#bTop').onclick = sheetTopup;
+  $('#bHist').onclick = () => { tab = 'history'; render(); window.scrollTo(0, 0); };
+  bindPayButtons($('#details'));
+}
+
+function detailsCredit() {
+  const obs = obligations().filter(o => o.kind === 'loan');
+  $('#details').innerHTML = `
+    ${bannerFor(obs, S.loans.length ? 'Все платежи по кредитам внесены' : '')}
+    <button id="bTake">＋ Взять в кредит</button>
+    <h2>Ближайшие платежи</h2>
+    <div class="box">${obs.length ? obs.map(obligationItem).join('') : '<div class="empty">Активных кредитов нет 🎉</div>'}
+      ${S.loans.length ? '<button class="link" id="bLoans">Все кредиты и графики →</button>' : ''}</div>
+    <h2>Как считается лимит</h2>
+    <div class="box hint">${S.pct}% от всей подушки ${fmt(cushion())} = <b style="color:var(--text)">${fmt(limit())}</b>.
+      Из них занято ${fmt(debt())}, свободно ${fmt(avail())}. Процент меняется в ⚙️ Настройках.</div>`;
   $('#bTake').onclick = sheetTake;
-  $('#ccard').onclick = () => { tab = 'credit'; render(); };
-  bindPayButtons($('#page'));
+  if ($('#bLoans')) $('#bLoans').onclick = () => { tab = 'credit'; render(); window.scrollTo(0, 0); };
+  bindPayButtons($('#details'));
 }
 
 function renderCredit() {
@@ -464,14 +527,15 @@ function renderHistory() {
       <div><b>${S.ops.filter(o => o.t === 'loan').length}</b><div class="hint">кредитов взято</div></div>
       <div><b>${S.ops.filter(o => o.t === 'closed').length}</b><div class="hint">кредитов закрыто</div></div>
     </div>
-    <div class="box">${S.ops.length ? S.ops.map(o => {
-      const [ic, name, sign] = OPS[o.t] || ['•', o.t, 0];
-      const amt = o.t === 'fix' ? (o.a >= 0 ? '+' : '−') + fmt(Math.abs(o.a)) : (sign > 0 ? '+' : sign < 0 ? '−' : '') + fmt(o.a);
-      const cls = o.t === 'fix' ? (o.a >= 0 ? 'plus' : 'minusc') : sign > 0 ? 'plus' : sign < 0 ? 'minusc' : '';
-      return `<div class="item"><div class="ic">${ic}</div>
-        <div class="mid"><div class="t">${name}</div><div class="s">${dShort(o.d)}${o.l ? ' · ' + esc(o.l) : ''}${o.m ? ' · за ' + monthName(o.m) : ''}</div></div>
-        <div class="r ${cls}">${amt}</div></div>`;
-    }).join('') : '<div class="empty">Пока пусто</div>'}</div>`;
+    <div class="box">${S.ops.length ? S.ops.map(opItem).join('') : '<div class="empty">Пока пусто</div>'}</div>`;
+}
+function opItem(o) {
+  const [ic, name, sign] = OPS[o.t] || ['•', o.t, 0];
+  const amt = o.t === 'fix' ? (o.a >= 0 ? '+' : '−') + fmt(Math.abs(o.a)) : (sign > 0 ? '+' : sign < 0 ? '−' : '') + fmt(o.a);
+  const cls = o.t === 'fix' ? (o.a >= 0 ? 'plus' : 'minusc') : sign > 0 ? 'plus' : sign < 0 ? 'minusc' : '';
+  return `<div class="item"><div class="ic">${ic}</div>
+    <div class="mid"><div class="t">${name}</div><div class="s">${dShort(o.d)}${o.l ? ' · ' + esc(o.l) : ''}${o.m ? ' · за ' + monthName(o.m) : ''}</div></div>
+    <div class="r ${cls}">${amt}</div></div>`;
 }
 
 function renderSettings() {
