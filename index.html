@@ -2,347 +2,657 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>Кредит у себя</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Копилка</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
-    /* всегда тёмная тема, независимо от темы Telegram */
     color-scheme: dark;
-    --bg: #1c2230;
-    --bg2: #11151f;
+    --bg: #11151f;
+    --card: #1c2230;
     --field: #252c3d;
+    --line: #2a3142;
     --text: #e8ecf3;
     --hint: #8b93a7;
     --accent: #4f8cff;
-    --accent-text: #ffffff;
     --ok: #34c77b;
     --warn: #f0a04b;
     --bad: #ff5d5d;
   }
-  input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.8); }
-  .stat.big { grid-column: 1 / -1; background: color-mix(in srgb, var(--ok) 14%, var(--bg2)); }
-  .stat.big b { font-size: 24px; color: var(--ok); }
-  .edit { background: none; border: 0; color: var(--accent); font-size: 13px; padding: 0; margin: 6px 0 0; width: auto; font-weight: 500; }
-  .editrow { display: flex; gap: 8px; margin-top: 8px; }
-  .editrow input { flex: 1; }
-  .editrow button { width: auto; margin: 0; padding: 10px 14px; }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; padding: 16px; background: var(--bg2); color: var(--text);
-    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  }
-  h1 { font-size: 20px; margin: 4px 0 12px; }
-  h2 { font-size: 16px; margin: 0 0 10px; }
-  .card { background: var(--bg); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-  label { display: block; font-size: 13px; color: var(--hint); margin: 10px 0 4px; }
-  label:first-of-type { margin-top: 0; }
-  input, select {
-    width: 100%; padding: 10px 12px; font-size: 16px; border-radius: 10px;
-    border: 1px solid color-mix(in srgb, var(--hint) 35%, transparent);
-    background: var(--field); color: var(--text);
-  }
-  input[type=range] { padding: 0; border: none; background: none; accent-color: var(--accent); }
-  .row { display: flex; gap: 10px; }
-  .row > div { flex: 1; min-width: 0; }
-  .val { float: right; color: var(--text); font-weight: 600; }
-  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .stat { background: var(--bg2); border-radius: 10px; padding: 10px; }
-  .stat b { display: block; font-size: 18px; }
-  .stat span { font-size: 12px; color: var(--hint); }
-  .warn { color: var(--bad); font-size: 13px; margin-top: 8px; }
-  button {
-    width: 100%; padding: 12px; font-size: 16px; font-weight: 600; border: 0; border-radius: 10px;
-    background: var(--accent); color: var(--accent-text); cursor: pointer; margin-top: 10px;
-  }
-  button.ghost { background: var(--bg2); color: var(--accent); }
-  button.danger { background: var(--bg2); color: var(--bad); }
-  .progress { height: 10px; background: var(--bg2); border-radius: 6px; overflow: hidden; margin: 8px 0; }
-  .progress > div { height: 100%; background: var(--ok); width: 0; transition: width .3s; }
-  .pay { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--bg2); }
-  .pay:last-child { border-bottom: 0; }
-  .pay input { width: 22px; height: 22px; accent-color: var(--ok); flex: none; }
-  .pay .info { flex: 1; }
-  .pay .date { font-weight: 600; }
-  .pay .sub { font-size: 12px; color: var(--hint); }
-  .pay .sum { font-weight: 600; white-space: nowrap; }
-  .pay.paid .date, .pay.paid .sum { color: var(--hint); text-decoration: line-through; }
-  .pay.overdue .date { color: var(--bad); }
-  .pay.next { background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
-  .tag { font-size: 11px; padding: 2px 6px; border-radius: 6px; margin-left: 6px; background: var(--bad); color: #fff; }
-  .tag.n { background: var(--accent); color: var(--accent-text); }
-  .hidden { display: none; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 16px 16px calc(84px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 20px; margin: 4px 0 14px; }
+  h2 { font-size: 16px; margin: 18px 0 10px; }
+  .hidden { display: none !important; }
   .hint { font-size: 12px; color: var(--hint); }
+  .box { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+
+  /* карты */
+  .bank { border-radius: 18px; padding: 18px; margin-bottom: 12px; position: relative; overflow: hidden; color: #fff; }
+  .bank::after { content: ""; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: rgba(255,255,255,.08); }
+  .bank.save { background: linear-gradient(135deg, #0f8a5f, #14506e); min-height: 170px; }
+  .bank.credit { background: linear-gradient(135deg, #5b3fd1, #2a2f7a); }
+  .bank .top { display: flex; justify-content: space-between; font-size: 13px; opacity: .85; }
+  .bank .sum { font-size: 32px; font-weight: 700; margin: 18px 0 4px; letter-spacing: .3px; }
+  .bank .minus { color: #ffb3b3; font-weight: 600; }
+  .bank .sub { font-size: 12px; opacity: .8; margin-top: 2px; }
+  .bank .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  .bank .row3 b { display: block; font-size: 16px; }
+  .bank .row3 span { font-size: 11px; opacity: .8; }
+  .chip { width: 34px; height: 24px; border-radius: 5px; background: linear-gradient(135deg, #e8c66a, #b8923a); }
+
+  /* кнопки и поля */
+  button { font: inherit; border: 0; border-radius: 12px; padding: 12px; width: 100%; font-weight: 600; cursor: pointer; background: var(--accent); color: #fff; }
+  button.ghost { background: var(--field); color: var(--text); }
+  button.red { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+  button.small { width: auto; padding: 8px 12px; font-size: 13px; border-radius: 10px; }
+  button:disabled { opacity: .45; }
+  .btns { display: flex; gap: 8px; margin-top: 10px; }
+  .btns > button { flex: 1; }
+  label { display: block; font-size: 13px; color: var(--hint); margin: 12px 0 5px; }
+  input, select { width: 100%; padding: 11px 12px; font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--text); }
+  input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
+  .val { float: right; color: var(--text); font-weight: 600; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .seg button { background: var(--field); color: var(--text); font-weight: 500; padding: 10px 6px; font-size: 14px; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .err { color: var(--bad); font-size: 13px; margin-top: 8px; min-height: 1px; }
+
+  /* списки */
+  .item { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+  .item:last-child { border-bottom: 0; }
+  .item .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--field); flex: none; font-size: 18px; }
+  .item .mid { flex: 1; min-width: 0; }
+  .item .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .s { font-size: 12px; color: var(--hint); }
+  .item .r { text-align: right; font-weight: 600; white-space: nowrap; }
+  .plus { color: var(--ok); } .minusc { color: var(--bad); }
+  .late .s { color: var(--bad); }
+  .soon .s { color: var(--warn); }
+  .progress { height: 8px; background: var(--field); border-radius: 5px; overflow: hidden; margin: 8px 0 4px; }
+  .progress > div { height: 100%; background: var(--ok); }
+  .loan h3 { margin: 0; font-size: 16px; display: flex; justify-content: space-between; }
+  .sched { margin-top: 8px; font-size: 13px; }
+  .sched div { display: flex; justify-content: space-between; padding: 4px 0; color: var(--hint); }
+  .sched div.paid { text-decoration: line-through; opacity: .6; }
+  .sched div.next { color: var(--text); font-weight: 600; }
+  .empty { text-align: center; color: var(--hint); padding: 22px 8px; }
+  .banner { border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
+  .banner.soon { background: color-mix(in srgb, var(--warn) 18%, var(--card)); color: var(--warn); }
+  .banner.late { background: color-mix(in srgb, var(--bad) 18%, var(--card)); color: var(--bad); }
+  .banner.ok { background: color-mix(in srgb, var(--ok) 14%, var(--card)); color: var(--ok); }
+
+  /* нижнее меню */
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: #161b27; border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); z-index: 5; }
+  nav button { background: none; color: var(--hint); font-size: 11px; font-weight: 500; padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  nav button i { font-style: normal; font-size: 20px; filter: grayscale(1); opacity: .7; }
+  nav button.on { color: var(--accent); }
+  nav button.on i { filter: none; opacity: 1; }
+
+  /* шторка */
+  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 10; display: flex; align-items: flex-end; }
+  .sheet { background: var(--card); width: 100%; border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 90vh; overflow-y: auto; animation: up .2s ease-out; }
+  .sheet h2 { margin-top: 0; }
+  @keyframes up { from { transform: translateY(40px); opacity: .4; } }
+  .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: #2c3447; padding: 10px 16px; border-radius: 10px; z-index: 20; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
 </style>
 </head>
 <body>
 
-<h1>💰 Кредит из сбережений</h1>
+<main id="page"></main>
 
-<!-- КАЛЬКУЛЯТОР -->
-<div id="calc">
-  <div class="card">
-    <h2>Параметры</h2>
-    <label>Сколько сейчас в копилке, €</label>
-    <input id="savings" type="number" inputmode="decimal" placeholder="например 5000">
-
-    <label>Сумма кредита <span class="val" id="amountVal"></span></label>
-    <input id="amount" type="number" inputmode="decimal" value="1000">
-    <input id="amountRange" type="range" min="50" max="10000" step="50" value="1000">
-
-    <label>Срок, месяцев <span class="val" id="monthsVal"></span></label>
-    <input id="months" type="range" min="1" max="36" step="1" value="6">
-
-    <label>Процент «самому себе», % годовых <span class="val" id="rateVal"></span></label>
-    <input id="rate" type="range" min="0" max="30" step="0.5" value="0">
-    <div class="hint">Можно оставить 0. Процент — это «штраф» за то, что взял из копилки: вернёшь чуть больше, чем взял.</div>
-  </div>
-
-  <div class="card">
-    <h2>Оплата</h2>
-    <label>Дата первого платежа</label>
-    <input id="firstDate" type="date">
-    <div class="hint" style="margin-top:6px">Дальше платежи каждый месяц в это же число.</div>
-  </div>
-
-  <div class="card">
-    <h2>Итог</h2>
-    <div class="stats">
-      <div class="stat"><b id="sPay">—</b><span>платёж в месяц</span></div>
-      <div class="stat"><b id="sTotal">—</b><span>вернуть всего</span></div>
-      <div class="stat"><b id="sOver">—</b><span>переплата себе</span></div>
-      <div class="stat"><b id="sLast">—</b><span>последний платёж</span></div>
-    </div>
-    <div id="savingsLeft" class="hint" style="margin-top:10px"></div>
-    <div id="calcWarn" class="warn hidden"></div>
-    <button id="takeBtn">Взять кредит</button>
-  </div>
-</div>
-
-<!-- АКТИВНЫЙ КРЕДИТ -->
-<div id="active" class="hidden">
-  <div class="card">
-    <h2>Мой кредит</h2>
-    <div class="stats">
-      <div class="stat big">
-        <b id="aBank">—</b><span>🐷 сейчас в копилке</span>
-        <button class="edit" id="bankEditBtn">✏️ изменить</button>
-        <div class="editrow hidden" id="bankEdit">
-          <input id="bankInput" type="number" inputmode="decimal" placeholder="сколько в копилке, €">
-          <button id="bankSave">OK</button>
-        </div>
-      </div>
-      <div class="stat"><b id="aLeft">—</b><span>осталось вернуть</span></div>
-      <div class="stat"><b id="aNext">—</b><span id="aNextLbl">следующий платёж</span></div>
-    </div>
-    <div class="progress"><div id="aBar"></div></div>
-    <div class="hint" id="aProgress"></div>
-  </div>
-
-  <div class="card">
-    <h2>График платежей</h2>
-    <div id="schedule"></div>
-  </div>
-
-  <button id="closeBtn" class="danger">Удалить кредит</button>
-</div>
+<nav id="nav">
+  <button data-tab="home"><i>🏠</i>Главная</button>
+  <button data-tab="credit"><i>💳</i>Кредиты</button>
+  <button data-tab="history"><i>📜</i>История</button>
+  <button data-tab="settings"><i>⚙️</i>Настройки</button>
+</nav>
 
 <script>
+// ================== базовое ==================
 const tg = window.Telegram?.WebApp;
 if (tg) {
   tg.ready(); tg.expand();
   try { tg.setHeaderColor('#11151f'); tg.setBackgroundColor('#11151f'); } catch {}
 }
-
-const $ = id => document.getElementById(id);
-const cents = n => (Math.round(n * 100) / 100) || 0;   // || 0 убирает «-0»
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cents = n => (Math.round(n * 100) / 100) || 0;
 const fmt = n => cents(n).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' €';
-const fmtDate = s => new Date(s + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-const todayStr = () => { const d = new Date(); return iso(d); };
-const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-const haptic = t => tg?.HapticFeedback?.notificationOccurred?.(t);
+const money = v => { const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? cents(n) : NaN; };
+const haptic = t => { try { tg?.HapticFeedback?.notificationOccurred(t); } catch {} };
 
-// ---------- хранилище: Telegram CloudStorage, иначе localStorage ----------
-const KEY = 'selfloan_v1';
-const store = {
-  get() {
-    return new Promise(res => {
-      const local = () => { try { res(localStorage.getItem(KEY)); } catch { res(null); } };
-      if (tg?.CloudStorage && tg.isVersionAtLeast?.('6.9')) {
-        tg.CloudStorage.getItem(KEY, (err, v) => err ? local() : res(v || null));
-      } else local();
+// ================== даты ==================
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => iso(new Date());
+const ymOf = s => s.slice(0, 7);
+function ymAdd(ym, k) {
+  let [y, m] = ym.split('-').map(Number);
+  m += k; y += Math.floor((m - 1) / 12); m = ((m - 1) % 12 + 12) % 12 + 1;
+  return `${y}-${pad(m)}`;
+}
+// рабочий день: пн–пт, кроме 1 янв, 24–26 и 31 дек
+function isWork(d) {
+  const w = d.getDay(); if (w === 0 || w === 6) return false;
+  return ![101, 1224, 1225, 1226, 1231].includes((d.getMonth() + 1) * 100 + d.getDate());
+}
+// день платежа = рабочий день перед последним рабочим днём месяца
+function payday(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m, 0);
+  while (!isWork(d)) d.setDate(d.getDate() - 1);
+  d.setDate(d.getDate() - 1);
+  while (!isWork(d)) d.setDate(d.getDate() - 1);
+  return iso(d);
+}
+const dueYM = () => { const t = today(), ym = ymOf(t); return payday(ym) >= t ? ym : ymAdd(ym, 1); };
+const daysTo = s => Math.round((new Date(s + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5);
+const dFull = s => new Date(s + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+const dShort = s => new Date(s + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: '2-digit' });
+const monthName = ym => new Date(ym + '-01T00:00:00').toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+function whenText(date) {
+  const n = daysTo(date);
+  if (n < 0) return `просрочено на ${-n} дн.`;
+  if (n === 0) return 'сегодня';
+  if (n === 1) return 'завтра';
+  return `через ${n} дн. · ${dFull(date)}`;
+}
+
+// ================== хранилище (облако Telegram, кусками по 4000 символов) ==================
+const PFX = 'kp2_';
+let savedParts = 0;
+const cloudOK = () => !!(tg?.CloudStorage && tg.isVersionAtLeast?.('6.9'));
+const cGet = keys => new Promise(r => { try { tg.CloudStorage.getItems(keys, (e, v) => r(e ? null : v)); } catch { r(null); } });
+const cSet = (k, v) => new Promise(r => { try { tg.CloudStorage.setItem(k, v, () => r()); } catch { r(); } });
+
+async function loadRaw() {
+  if (cloudOK()) {
+    const m = await cGet([PFX + 'n']);
+    const n = Number(m?.[PFX + 'n'] || 0);
+    if (n > 0) {
+      const keys = [...Array(n)].map((_, i) => PFX + i);
+      const v = await cGet(keys);
+      if (v) { savedParts = n; return keys.map(k => v[k] || '').join(''); }
+    }
+  }
+  try { return localStorage.getItem(PFX + 'all'); } catch { return null; }
+}
+async function save() {
+  const raw = JSON.stringify(S);
+  try { localStorage.setItem(PFX + 'all', raw); } catch {}
+  if (!cloudOK()) return;
+  const parts = raw.match(/[\s\S]{1,4000}/g) || [''];
+  await Promise.all(parts.map((p, i) => cSet(PFX + i, p)));
+  await cSet(PFX + 'n', String(parts.length));
+  for (let i = parts.length; i < savedParts; i++) try { tg.CloudStorage.removeItem(PFX + i); } catch {}
+  savedParts = parts.length;
+}
+// перенос кредита из старой версии приложения
+async function loadOld() {
+  let raw = null;
+  if (cloudOK()) { const v = await cGet(['selfloan_v1']); raw = v?.selfloan_v1 || null; }
+  if (!raw) try { raw = localStorage.getItem('selfloan_v1'); } catch {}
+  if (!raw) return null;
+  try {
+    const p = JSON.parse(raw);
+    const paid = p.payments.filter(x => x.paid).reduce((a, x) => a + x.amount, 0);
+    const st = fresh();
+    st.savings = cents((p.savings || 0) - p.amount + paid + (p.extra || 0));
+    if (p.payments.some(x => !x.paid)) st.loans.push({
+      id: st.seq++, name: 'Кредит', amount: p.amount, created: p.created || today(),
+      pays: p.payments.map(x => ({ d: x.date, a: x.amount, paid: !!x.paid, pd: x.paidAt || null })),
     });
-  },
-  set(v) {
-    try { localStorage.setItem(KEY, v); } catch {}
-    if (tg?.CloudStorage && tg.isVersionAtLeast?.('6.9')) tg.CloudStorage.setItem(KEY, v);
-  },
-  del() {
-    try { localStorage.removeItem(KEY); } catch {}
-    if (tg?.CloudStorage && tg.isVersionAtLeast?.('6.9')) tg.CloudStorage.removeItem(KEY);
-  }
-};
-
-// ---------- расчёт ----------
-function addMonths(dateStr, k) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const target = new Date(y, m - 1 + k, 1);
-  const last = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
-  target.setDate(Math.min(d, last));
-  return iso(target);
+    st.ops.unshift({ d: today(), t: 'start', a: st.savings });
+    // старый ключ больше не нужен (чтобы перенос не повторился после «Сбросить всё»)
+    try { localStorage.removeItem('selfloan_v1'); } catch {}
+    try { if (cloudOK()) tg.CloudStorage.removeItem('selfloan_v1'); } catch {}
+    return st;
+  } catch { return null; }
 }
 
-function buildSchedule(amount, months, ratePct, firstDate) {
-  const r = ratePct / 100 / 12;
-  const pay = r === 0 ? amount / months : amount * r / (1 - Math.pow(1 + r, -months));
-  const payRounded = Math.ceil(pay * 100 - 1e-9) / 100;   // до центов вверх
-  let rest = amount;
+// ================== состояние ==================
+let S = null;
+const fresh = () => ({ v: 2, name: 'Моя копилка', savings: 0, pct: 30, monthly: 0, since: null, loans: [], ops: [], contribs: {}, seq: 1 });
+
+const unpaid = l => l.pays.filter(p => !p.paid);
+const loanDebt = l => cents(unpaid(l).reduce((a, p) => a + p.a, 0));
+const activeLoans = () => S.loans.filter(l => unpaid(l).length);
+const debt = () => cents(S.loans.reduce((a, l) => a + loanDebt(l), 0));
+const cushion = () => cents(S.savings + debt());
+const limit = () => Math.floor(cushion() * S.pct / 100);
+const avail = () => Math.max(0, cents(limit() - debt()));
+
+function nextMonthlyYM() {
+  if (!S.since) return dueYM();
+  for (let ym = S.since; ym <= ymAdd(dueYM(), 1); ym = ymAdd(ym, 1)) if (!(ym in S.contribs)) return ym;
+  return null;
+}
+function obligations() {
   const list = [];
-  for (let i = 0; i < months; i++) {
-    const interest = rest * r;
-    let p = payRounded;
-    if (i === months - 1) p = cents(rest + interest);
-    rest = rest + interest - p;
-    list.push({ n: i + 1, date: addMonths(firstDate, i), amount: p, paid: false });
+  activeLoans().forEach(l => { const p = unpaid(l)[0]; list.push({ kind: 'loan', id: l.id, title: l.name, date: p.d, amount: p.a }); });
+  if (S.monthly > 0 && S.since) {
+    for (let ym = S.since; ym <= dueYM(); ym = ymAdd(ym, 1))
+      if (!(ym in S.contribs)) list.push({ kind: 'monthly', title: 'Ежемесячное вложение', ym, date: payday(ym), amount: S.monthly });
   }
-  return list;
+  return list.sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+function addOp(t, a, extra = {}) {
+  S.ops.unshift({ d: today(), t, a: cents(a), ...extra });
+  if (S.ops.length > 400) S.ops.length = 400;
 }
 
-// ---------- калькулятор ----------
-let plan = null;
-
-function defaultFirstDate() { return addMonths(todayStr(), 1); }
-
-function readCalc() {
-  return {
-    savings: Number($('savings').value) || 0,
-    amount: Math.max(0, Number($('amount').value) || 0),
-    months: Number($('months').value),
-    rate: Number($('rate').value),
-    firstDate: $('firstDate').value || defaultFirstDate(),
-  };
+// ================== действия ==================
+const act = {
+  monthly(amount) {
+    const ym = nextMonthlyYM();
+    if (!ym) return 'Вложения уже внесены наперёд.';
+    if (!(amount >= S.monthly)) return `Минимум ${fmt(S.monthly)}.`;
+    S.contribs[ym] = amount; S.savings = cents(S.savings + amount);
+    addOp('monthly', amount, { m: ym });
+  },
+  topup(amount) {
+    if (!(amount > 0)) return 'Введи сумму.';
+    S.savings = cents(S.savings + amount); addOp('topup', amount);
+  },
+  take(name, amount, months) {
+    if (!(amount > 0)) return 'Введи сумму.';
+    if (amount > avail()) return `Доступно только ${fmt(avail())}.`;
+    const base = Math.ceil(amount / months * 100 - 1e-9) / 100;
+    const pays = [];
+    let first = ymAdd(ymOf(today()), 1);
+    for (let i = 0; i < months; i++) {
+      const a = i === months - 1 ? cents(amount - base * (months - 1)) : base;
+      if (a > 0) pays.push({ d: payday(ymAdd(first, i)), a, paid: false, pd: null });
+    }
+    S.loans.unshift({ id: S.seq++, name: name || 'Кредит', amount, created: today(), pays });
+    S.savings = cents(S.savings - amount);
+    addOp('loan', amount, { l: name || 'Кредит' });
+  },
+  pay(id) {
+    const l = S.loans.find(x => x.id === id); const p = l && unpaid(l)[0];
+    if (!p) return 'Нечего гасить.';
+    p.paid = true; p.pd = today(); S.savings = cents(S.savings + p.a);
+    addOp('pay', p.a, { l: l.name });
+    if (!unpaid(l).length) addOp('closed', l.amount, { l: l.name });
+  },
+  early(id, amount) {
+    const l = S.loans.find(x => x.id === id);
+    if (!l) return 'Кредит не найден.';
+    const d = loanDebt(l);
+    if (!(amount > 0)) return 'Введи сумму.';
+    if (amount > d) return `Долг всего ${fmt(d)}.`;
+    // платёж не меняется, сокращается срок: гасим с конца графика
+    let rest = amount;
+    const up = unpaid(l);
+    for (let i = up.length - 1; i >= 0 && rest > 0; i--) {
+      const take = Math.min(up[i].a, rest);
+      up[i].a = cents(up[i].a - take); rest = cents(rest - take);
+    }
+    l.pays = l.pays.filter(p => p.paid || p.a > 0);
+    S.savings = cents(S.savings + amount);
+    addOp('early', amount, { l: l.name });
+    if (!unpaid(l).length) addOp('closed', l.amount, { l: l.name });
+  },
+  remove(id) {
+    const l = S.loans.find(x => x.id === id); if (!l) return;
+    addOp('del', loanDebt(l), { l: l.name });
+    S.loans = S.loans.filter(x => x.id !== id);
+  },
+  fix(v) {
+    if (!(v >= 0)) return 'Введи сумму.';
+    addOp('fix', v - S.savings); S.savings = v;
+  },
+};
+async function run(fn, ...args) {
+  const err = act[fn](...args);
+  if (err) { haptic('error'); return err; }
+  haptic('success'); await save(); closeSheet(); render(); return null;
 }
 
-function renderCalc() {
-  const c = readCalc();
-  $('amountVal').textContent = fmt(c.amount);
-  $('monthsVal').textContent = c.months + ' мес.';
-  $('rateVal').textContent = c.rate + '%';
-  if (c.savings > 0) $('amountRange').max = Math.max(c.savings, 100);
-
-  const warn = [];
-  if (c.savings <= 0) warn.push('Укажи, сколько сейчас в копилке.');
-  if (c.amount <= 0) warn.push('Укажи сумму кредита.');
-  if (c.savings > 0 && c.amount > c.savings) warn.push('Сумма больше, чем есть в копилке.');
-  if (c.firstDate < todayStr()) warn.push('Дата первого платежа уже прошла.');
-  $('calcWarn').textContent = warn.join(' ');
-  $('calcWarn').classList.toggle('hidden', !warn.length);
-  $('takeBtn').disabled = warn.length > 0;
-  $('takeBtn').style.opacity = warn.length ? .5 : 1;
-
-  if (c.amount <= 0) return;
-  const s = buildSchedule(c.amount, c.months, c.rate, c.firstDate);
-  const total = s.reduce((a, p) => a + p.amount, 0);
-  $('sPay').textContent = fmt(s[0].amount);
-  $('sTotal').textContent = fmt(total);
-  $('sOver').textContent = fmt(total - c.amount);
-  $('sLast').textContent = new Date(s.at(-1).date + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: '2-digit' });
-  $('savingsLeft').textContent = c.savings > 0
-    ? `После кредита в копилке останется ${fmt(c.savings - c.amount)}, к ${fmtDate(s.at(-1).date)} будет ${fmt(c.savings - c.amount + total)}.`
-    : '';
+// ================== шторка и тост ==================
+function openSheet(html, onMount) {
+  closeSheet();
+  const bg = document.createElement('div');
+  bg.className = 'sheet-bg'; bg.id = 'sheet';
+  bg.innerHTML = `<div class="sheet">${html}</div>`;
+  bg.addEventListener('click', e => { if (e.target === bg) closeSheet(); });
+  document.body.appendChild(bg);
+  try { tg?.BackButton?.show(); } catch {}
+  onMount?.(bg);
+}
+function closeSheet() { $('#sheet')?.remove(); try { tg?.BackButton?.hide(); } catch {} }
+try { tg?.BackButton?.onClick(closeSheet); } catch {}
+function toast(t) {
+  const el = document.createElement('div'); el.className = 'toast'; el.textContent = t;
+  document.body.appendChild(el); setTimeout(() => el.remove(), 2200);
+}
+// форма в шторке: кнопка [data-go] вызывает handler(форма) → строка ошибки или null
+function form(html, handler, onMount) {
+  openSheet(html + '<div class="err" id="ferr"></div>', bg => {
+    onMount?.(bg);
+    bg.querySelector('[data-go]').addEventListener('click', async () => {
+      const e = await handler(bg);
+      if (e) bg.querySelector('#ferr').textContent = e;
+    });
+  });
 }
 
-['savings','amount','months','rate','firstDate'].forEach(id =>
-  $(id).addEventListener('input', () => { if (id === 'amount') $('amountRange').value = $('amount').value; renderCalc(); }));
-$('amountRange').addEventListener('input', e => { $('amount').value = e.target.value; renderCalc(); });
+// ================== экраны ==================
+let tab = 'home';
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); }));
 
-$('takeBtn').addEventListener('click', () => {
-  const c = readCalc();
-  plan = { ...c, created: todayStr(), payments: buildSchedule(c.amount, c.months, c.rate, c.firstDate) };
-  save(); haptic('success'); render();
-});
-
-// ---------- активный кредит ----------
-function save() { store.set(JSON.stringify(plan)); }
-
-// в копилке = было − взял + вернул + ручная поправка (если сам докладывал/снимал)
-function bankNow() {
-  const paid = plan.payments.filter(p => p.paid).reduce((a, p) => a + p.amount, 0);
-  return (plan.savings || 0) - plan.amount + paid + (plan.extra || 0);
+function render() {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  if (!S) { $('#nav').classList.add('hidden'); return renderSetup(); }
+  $('#nav').classList.remove('hidden');
+  ({ home: renderHome, credit: renderCredit, history: renderHistory, settings: renderSettings })[tab]();
 }
 
-$('bankEditBtn').addEventListener('click', () => {
-  $('bankEdit').classList.toggle('hidden');
-  $('bankInput').value = cents(bankNow());
-  $('bankInput').focus();
-});
-$('bankSave').addEventListener('click', () => {
-  const v = Number($('bankInput').value);
-  if (!isFinite(v) || $('bankInput').value === '') return;
-  plan.extra = (plan.extra || 0) + (v - bankNow());
-  $('bankEdit').classList.add('hidden');
-  save(); haptic('success'); renderActive();
-});
-
-function renderActive() {
-  const today = todayStr();
-  const total = plan.payments.reduce((a, p) => a + p.amount, 0);
-  const paid = plan.payments.filter(p => p.paid).reduce((a, p) => a + p.amount, 0);
-  const next = plan.payments.find(p => !p.paid);
-
-  $('aBank').textContent = fmt(bankNow());
-  $('aLeft').textContent = fmt(total - paid);
-  if (next) {
-    $('aNext').textContent = fmt(next.amount);
-    const days = Math.round((new Date(next.date + 'T00:00:00') - new Date(today + 'T00:00:00')) / 864e5);
-    $('aNextLbl').textContent = days < 0 ? `просрочен на ${-days} дн.` : days === 0 ? 'сегодня!' : `через ${days} дн. · ${fmtDate(next.date)}`;
-  } else {
-    $('aNext').textContent = '🎉';
-    $('aNextLbl').textContent = 'кредит закрыт';
-  }
-  $('aBar').style.width = (paid / total * 100) + '%';
-  $('aProgress').textContent = `Вернул в копилку ${fmt(paid)} из ${fmt(total)} · ${plan.payments.filter(p => p.paid).length}/${plan.payments.length} платежей`;
-
-  $('schedule').innerHTML = plan.payments.map((p, i) => {
-    const overdue = !p.paid && p.date < today;
-    const isNext = next && p === next;
-    return `<label class="pay ${p.paid ? 'paid' : ''} ${overdue ? 'overdue' : ''} ${isNext ? 'next' : ''}">
-      <input type="checkbox" data-i="${i}" ${p.paid ? 'checked' : ''}>
-      <div class="info">
-        <div class="date">${fmtDate(p.date)}${overdue ? '<span class="tag">просрочен</span>' : isNext ? '<span class="tag n">следующий</span>' : ''}</div>
-        <div class="sub">Платёж ${p.n} из ${plan.payments.length}${p.paidAt ? ' · оплачен ' + fmtDate(p.paidAt) : ''}</div>
-      </div>
-      <div class="sum">${fmt(p.amount)}</div>
-    </label>`;
-  }).join('');
-
-  $('schedule').querySelectorAll('input').forEach(cb => cb.addEventListener('change', e => {
-    const p = plan.payments[e.target.dataset.i];
-    p.paid = e.target.checked;
-    p.paidAt = p.paid ? todayStr() : undefined;
-    save(); haptic(p.paid ? 'success' : 'warning'); renderActive();
+function savingsCard() {
+  const d = debt();
+  return `<div class="bank save">
+    <div class="top"><span>${esc(S.name)}</span><span>💰 Сбережения</span></div>
+    <div class="sum">${fmt(S.savings)}</div>
+    ${d > 0 ? `<div class="minus">−${fmt(d)} в кредите</div><div class="sub">Вся подушка: ${fmt(cushion())}</div>` : `<div class="sub">Долгов нет 👌</div>`}
+  </div>`;
+}
+function creditCard() {
+  return `<div class="bank credit" id="ccard">
+    <div class="top"><span>Кредитная</span><div class="chip"></div></div>
+    <div class="sum">${fmt(avail())}</div>
+    <div class="sub">доступно</div>
+    <div class="row3">
+      <div><b>${fmt(limit())}</b><span>лимит (${S.pct}%)</span></div>
+      <div><b>${fmt(debt())}</b><span>долг</span></div>
+      <div><b>${activeLoans().length}</b><span>кредитов</span></div>
+    </div>
+  </div>`;
+}
+function obligationItem(o) {
+  const n = daysTo(o.date), cls = n < 0 ? 'late' : n <= 3 ? 'soon' : '';
+  return `<div class="item ${cls}">
+    <div class="ic">${o.kind === 'loan' ? '💳' : '💰'}</div>
+    <div class="mid"><div class="t">${esc(o.title)}</div><div class="s">${o.kind === 'monthly' ? monthName(o.ym) + ' · ' : ''}${whenText(o.date)}</div></div>
+    <div class="r">${fmt(o.amount)}<br><button class="small" data-pay='${o.kind === 'loan' ? o.id : 'm'}'>Внести</button></div>
+  </div>`;
+}
+function bindPayButtons(root) {
+  root.querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', () => {
+    b.dataset.pay === 'm' ? sheetMonthly() : sheetPay(Number(b.dataset.pay));
   }));
 }
 
-$('closeBtn').addEventListener('click', () => {
-  const doIt = ok => { if (!ok) return; plan = null; store.del(); render(); };
-  if (tg?.showConfirm && tg.isVersionAtLeast?.('6.2')) tg.showConfirm('Удалить кредит и весь график?', doIt);
-  else doIt(confirm('Удалить кредит и весь график?'));
-});
+function renderHome() {
+  const obs = obligations();
+  const first = obs[0];
+  let banner = '';
+  if (first) {
+    const n = daysTo(first.date);
+    if (n < 0) banner = `<div class="banner late">⚠️ Просрочен платёж: ${esc(first.title)} — ${fmt(first.amount)}</div>`;
+    else if (n <= 3) banner = `<div class="banner soon">⏰ Платёж ${whenText(first.date)}: ${fmt(first.amount)}</div>`;
+  } else if (S.monthly > 0 || S.loans.length) banner = `<div class="banner ok">✅ Все обязательные платежи внесены</div>`;
 
-// ---------- старт ----------
-function render() {
-  $('calc').classList.toggle('hidden', !!plan);
-  $('active').classList.toggle('hidden', !plan);
-  plan ? renderActive() : renderCalc();
+  $('#page').innerHTML = `
+    ${savingsCard()}
+    ${banner}
+    <div class="btns" style="margin:0 0 6px">
+      <button id="bTop">＋ Пополнить</button>
+      <button class="ghost" id="bTake">Взять в кредит</button>
+    </div>
+    <h2>Ближайшие платежи</h2>
+    <div class="box">${obs.length ? obs.slice(0, 5).map(obligationItem).join('') :
+      `<div class="empty">Нет обязательных платежей.${S.monthly > 0 ? '' : '<br><span class="hint">Сумму ежемесячного вложения можно задать в Настройках.</span>'}</div>`}</div>
+    <h2>Кредитная карта</h2>
+    ${creditCard()}`;
+  $('#bTop').onclick = sheetTopup;
+  $('#bTake').onclick = sheetTake;
+  $('#ccard').onclick = () => { tab = 'credit'; render(); };
+  bindPayButtons($('#page'));
 }
 
-$('firstDate').value = defaultFirstDate();
-$('firstDate').min = todayStr();
-store.get().then(v => {
-  try { plan = v ? JSON.parse(v) : null; } catch { plan = null; }
+function renderCredit() {
+  const act_ = activeLoans(), closed = S.loans.filter(l => !unpaid(l).length);
+  $('#page').innerHTML = `
+    ${creditCard()}
+    <button id="bTake">＋ Взять в кредит</button>
+    <h2>Активные кредиты</h2>
+    ${act_.length ? act_.map(loanBox).join('') : '<div class="box empty">Активных кредитов нет 🎉</div>'}
+    ${closed.length ? `<h2>Закрытые</h2><div class="box">${closed.map(l => `
+      <div class="item"><div class="ic">✅</div><div class="mid"><div class="t">${esc(l.name)}</div>
+      <div class="s">взят ${dShort(l.created)} · закрыт ${dShort(l.pays.at(-1)?.pd || l.created)}</div></div>
+      <div class="r">${fmt(l.amount)}</div></div>`).join('')}</div>` : ''}`;
+  $('#bTake').onclick = sheetTake;
+  document.querySelectorAll('[data-lpay]').forEach(b => b.onclick = () => sheetPay(Number(b.dataset.lpay)));
+  document.querySelectorAll('[data-early]').forEach(b => b.onclick = () => sheetEarly(Number(b.dataset.early)));
+  document.querySelectorAll('[data-sched]').forEach(b => b.onclick = () => $('#sc' + b.dataset.sched).classList.toggle('hidden'));
+}
+function loanBox(l) {
+  const d = loanDebt(l), total = cents(l.pays.reduce((a, p) => a + p.a, 0)), paid = cents(total - d);
+  const next = unpaid(l)[0], n = daysTo(next.d);
+  return `<div class="box loan">
+    <h3><span>${esc(l.name)}</span><span>${fmt(d)}</span></h3>
+    <div class="hint">взято ${fmt(l.amount)} · ${dShort(l.created)}</div>
+    <div class="progress"><div style="width:${total ? paid / total * 100 : 0}%"></div></div>
+    <div class="hint">Вернул ${fmt(paid)} из ${fmt(total)} · осталось платежей: ${unpaid(l).length}</div>
+    <div class="item ${n < 0 ? 'late' : n <= 3 ? 'soon' : ''}" style="padding-bottom:0">
+      <div class="mid"><div class="t">Следующий: ${fmt(next.a)}</div><div class="s">${whenText(next.d)}</div></div>
+    </div>
+    <div class="btns">
+      <button data-lpay="${l.id}">Внести ${fmt(next.a)}</button>
+      <button class="ghost" data-early="${l.id}">Досрочно</button>
+    </div>
+    <button class="ghost small" style="margin-top:8px" data-sched="${l.id}">График платежей ▾</button>
+    <div class="sched hidden" id="sc${l.id}">${l.pays.map(p => `
+      <div class="${p.paid ? 'paid' : p === next ? 'next' : ''}"><span>${dFull(p.d)} ${new Date(p.d).getFullYear()}</span><span>${fmt(p.a)}</span></div>`).join('')}</div>
+  </div>`;
+}
+
+const OPS = {
+  start: ['🏁', 'Старт копилки', 1], monthly: ['💰', 'Ежемесячное вложение', 1], topup: ['➕', 'Пополнение', 1],
+  loan: ['💳', 'Взял в кредит', -1], pay: ['✅', 'Платёж по кредиту', 1], early: ['⚡', 'Досрочное погашение', 1],
+  closed: ['🎉', 'Кредит закрыт', 0], del: ['🗑️', 'Кредит удалён (долг списан)', 0], fix: ['✏️', 'Исправление баланса', 1],
+};
+function renderHistory() {
+  const sum = t => cents(S.ops.filter(o => o.t === t).reduce((a, o) => a + o.a, 0));
+  $('#page').innerHTML = `
+    <h1>История</h1>
+    <div class="box" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div><b>${fmt(sum('monthly') + sum('topup'))}</b><div class="hint">вложено всего</div></div>
+      <div><b>${fmt(sum('pay') + sum('early'))}</b><div class="hint">возвращено кредитов</div></div>
+      <div><b>${S.ops.filter(o => o.t === 'loan').length}</b><div class="hint">кредитов взято</div></div>
+      <div><b>${S.ops.filter(o => o.t === 'closed').length}</b><div class="hint">кредитов закрыто</div></div>
+    </div>
+    <div class="box">${S.ops.length ? S.ops.map(o => {
+      const [ic, name, sign] = OPS[o.t] || ['•', o.t, 0];
+      const amt = o.t === 'fix' ? (o.a >= 0 ? '+' : '−') + fmt(Math.abs(o.a)) : (sign > 0 ? '+' : sign < 0 ? '−' : '') + fmt(o.a);
+      const cls = o.t === 'fix' ? (o.a >= 0 ? 'plus' : 'minusc') : sign > 0 ? 'plus' : sign < 0 ? 'minusc' : '';
+      return `<div class="item"><div class="ic">${ic}</div>
+        <div class="mid"><div class="t">${name}</div><div class="s">${dShort(o.d)}${o.l ? ' · ' + esc(o.l) : ''}${o.m ? ' · за ' + monthName(o.m) : ''}</div></div>
+        <div class="r ${cls}">${amt}</div></div>`;
+    }).join('') : '<div class="empty">Пока пусто</div>'}</div>`;
+}
+
+function renderSettings() {
+  const loans = activeLoans();
+  $('#page').innerHTML = `
+    <h1>Настройки</h1>
+    <div class="box">
+      <label>Название карты</label>
+      <input id="sName" value="${esc(S.name)}" maxlength="30">
+      <label>Ежемесячное вложение, € <span class="hint">(0 — выключено)</span></label>
+      <input id="sMonthly" inputmode="decimal" value="${S.monthly || ''}" placeholder="например 200">
+      <div class="hint" style="margin-top:6px">Вносится до ${dFull(payday(dueYM()))} (рабочий день перед последним рабочим днём месяца).</div>
+      <label>Лимит кредитки <span class="val" id="sPctV">${S.pct}% · ${fmt(Math.floor(cushion() * S.pct / 100))}</span></label>
+      <input id="sPct" type="range" min="5" max="50" step="5" value="${S.pct}">
+      <div class="hint">Процент от всей подушки (сбережения + долг). Максимум 50%.</div>
+      <button id="sSave" style="margin-top:14px">Сохранить</button>
+    </div>
+
+    <h2>Удалить кредит</h2>
+    <div class="box">
+      ${loans.length ? `
+        <select id="dLoan">${loans.map(l => `<option value="${l.id}">${esc(l.name)} — долг ${fmt(loanDebt(l))}</option>`).join('')}</select>
+        <label>Для подтверждения впиши название кредита</label>
+        <input id="dName" autocomplete="off">
+        <div class="hint" style="margin-top:6px">Долг будет списан, деньги в копилку <b>не</b> вернутся. Отменить нельзя.</div>
+        <button class="red" id="dGo" style="margin-top:10px">Удалить кредит</button>` : '<div class="empty">Активных кредитов нет</div>'}
+    </div>
+
+    <h2>Исправить баланс сбережений</h2>
+    <div class="box">
+      <div class="hint">Если ошибся при вводе или пересчитал наличку. Запишется в историю.</div>
+      <input id="fVal" inputmode="decimal" placeholder="сколько реально лежит, €" style="margin-top:8px">
+      <button class="ghost" id="fGo" style="margin-top:10px">Исправить</button>
+    </div>
+
+    <h2>Сбросить всё</h2>
+    <div class="box">
+      <label>Впиши слово СБРОС</label>
+      <input id="rWord" autocomplete="off">
+      <button class="red" id="rGo" style="margin-top:10px">Стереть все данные</button>
+    </div>`;
+
+  $('#sPct').oninput = e => $('#sPctV').textContent = `${e.target.value}% · ${fmt(Math.floor(cushion() * e.target.value / 100))}`;
+  $('#sSave').onclick = async () => {
+    const m = $('#sMonthly').value.trim() === '' ? 0 : money($('#sMonthly').value);
+    if (!(m >= 0)) return toast('Неверная сумма вложения');
+    S.name = $('#sName').value.trim() || 'Моя копилка';
+    if (m > 0 && !S.since) S.since = dueYM();
+    S.monthly = m;
+    S.pct = Math.min(50, Math.max(5, Number($('#sPct').value)));
+    await save(); haptic('success'); toast('Сохранено ✓'); render();
+  };
+  if (loans.length) $('#dGo').onclick = async () => {
+    const l = S.loans.find(x => x.id === Number($('#dLoan').value));
+    if ($('#dName').value.trim().toLowerCase() !== l.name.trim().toLowerCase()) { haptic('error'); return toast('Название не совпадает'); }
+    act.remove(l.id); await save(); haptic('success'); toast('Кредит удалён'); render();
+  };
+  $('#fGo').onclick = async () => {
+    const v = money($('#fVal').value);
+    const e = act.fix(v); if (e) return toast(e);
+    await save(); haptic('success'); toast('Баланс исправлен'); render();
+  };
+  $('#rGo').onclick = async () => {
+    if ($('#rWord').value.trim().toUpperCase() !== 'СБРОС') { haptic('error'); return toast('Впиши СБРОС'); }
+    S = null; savedParts = savedParts || 1;
+    try { localStorage.removeItem(PFX + 'all'); } catch {}
+    if (cloudOK()) { await cSet(PFX + 'n', '0'); }
+    tab = 'home'; render();
+  };
+}
+
+function renderSetup() {
+  $('#page').innerHTML = `
+    <h1>🐷 Добро пожаловать</h1>
+    <div class="box">
+      <div class="hint">Это твоя копилка с кредиткой: можно брать из сбережений только в кредит и обязательно возвращать по графику.</div>
+      <label>Название карты</label>
+      <input id="oName" value="Моя копилка" maxlength="30">
+      <label>Сколько сейчас в копилке, €</label>
+      <input id="oSave" inputmode="decimal" placeholder="например 900">
+      <label>Ежемесячное вложение, € <span class="hint">(можно потом)</span></label>
+      <input id="oMonthly" inputmode="decimal" placeholder="например 200">
+      <div class="err" id="oErr"></div>
+      <button id="oGo" style="margin-top:12px">Начать</button>
+    </div>`;
+  $('#oGo').onclick = async () => {
+    const s = money($('#oSave').value), m = $('#oMonthly').value.trim() ? money($('#oMonthly').value) : 0;
+    if (!(s >= 0)) return $('#oErr').textContent = 'Укажи, сколько сейчас в копилке.';
+    if (!(m >= 0)) return $('#oErr').textContent = 'Неверная сумма вложения.';
+    S = fresh();
+    S.name = $('#oName').value.trim() || 'Моя копилка';
+    S.savings = s; S.monthly = m; if (m > 0) S.since = dueYM();
+    addOp('start', s);
+    await save(); haptic('success'); render();
+  };
+}
+
+// ================== шторки операций ==================
+function sheetTopup() {
+  const nm = S.monthly > 0 ? nextMonthlyYM() : null;
+  let kind = nm ? 'monthly' : 'topup';
+  form(`<h2>Пополнить сбережения</h2>
+    <div class="seg">
+      <button data-k="monthly" ${nm ? '' : 'disabled'}>Ежемесячное</button>
+      <button data-k="topup">Доп. пополнение</button>
+    </div>
+    <div class="hint" id="tHint" style="margin-top:8px"></div>
+    <label>Сумма, €</label>
+    <input id="tSum" inputmode="decimal">
+    <button data-go style="margin-top:12px">Внести</button>`,
+    bg => run(kind, money(bg.querySelector('#tSum').value)),
+    bg => {
+      const set = k => {
+        kind = k;
+        bg.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+        bg.querySelector('#tHint').textContent = k === 'monthly'
+          ? `Обязательное вложение за ${monthName(nm)} (срок ${dFull(payday(nm))}). Минимум ${fmt(S.monthly)}.`
+          : (S.monthly > 0 ? (nm ? 'Сверх обязательного.' : 'Ежемесячные вложения уже внесены наперёд.') : 'Сумму обязательного вложения можно задать в Настройках.');
+        bg.querySelector('#tSum').value = k === 'monthly' ? S.monthly : '';
+      };
+      bg.querySelectorAll('[data-k]').forEach(b => b.onclick = () => set(b.dataset.k));
+      set(kind);
+    });
+}
+function sheetMonthly() { sheetTopup(); }
+
+function sheetTake() {
+  const a = avail();
+  if (a <= 0) { haptic('error'); return toast(debt() > 0 ? 'Лимит исчерпан — сначала погаси долг' : 'Лимит 0 € — пополни сбережения'); }
+  form(`<h2>Взять в кредит</h2>
+    <div class="hint">Доступно ${fmt(a)} из лимита ${fmt(limit())}</div>
+    <label>На что</label>
+    <input id="kName" placeholder="например Ремонт авто" maxlength="30">
+    <label>Сумма, € <span class="val" id="kSumV"></span></label>
+    <input id="kSum" inputmode="decimal" value="${Math.min(100, Math.floor(a))}">
+    <label>Срок <span class="val" id="kMonV"></span></label>
+    <input id="kMon" type="range" min="1" max="24" step="1" value="3">
+    <div class="box" style="background:var(--field);margin-top:12px" id="kPrev"></div>
+    <button data-go>Взять</button>`,
+    bg => run('take', bg.querySelector('#kName').value.trim(), money(bg.querySelector('#kSum').value), Number(bg.querySelector('#kMon').value)),
+    bg => {
+      const upd = () => {
+        const s = money(bg.querySelector('#kSum').value) || 0, m = Number(bg.querySelector('#kMon').value);
+        const base = Math.ceil(s / m * 100 - 1e-9) / 100, first = payday(ymAdd(ymOf(today()), 1));
+        bg.querySelector('#kMonV').textContent = m + ' мес.';
+        bg.querySelector('#kSumV').textContent = s > a ? 'больше лимита!' : '';
+        bg.querySelector('#kPrev').innerHTML = s > 0
+          ? `Платёж <b>${fmt(base)}</b> в месяц<br><span class="hint">Первый — ${dFull(first)}, последний — ${dFull(payday(ymAdd(ymOf(today()), m)))}.<br>В копилке останется ${fmt(S.savings - s)}.</span>`
+          : '<span class="hint">Введи сумму</span>';
+      };
+      bg.querySelectorAll('input').forEach(i => i.addEventListener('input', upd)); upd();
+    });
+}
+function sheetPay(id) {
+  const l = S.loans.find(x => x.id === id), p = unpaid(l)[0];
+  form(`<h2>Платёж по кредиту</h2>
+    <div class="box" style="background:var(--field)"><b>${esc(l.name)}</b><br>
+    <span class="hint">Платёж за ${dFull(p.d)} · после него долг ${fmt(loanDebt(l) - p.a)}</span></div>
+    <div style="font-size:28px;font-weight:700;text-align:center;margin:8px 0">${fmt(p.a)}</div>
+    <button data-go>Внёс ${fmt(p.a)}</button>`,
+    () => run('pay', id));
+}
+function sheetEarly(id) {
+  const l = S.loans.find(x => x.id === id), d = loanDebt(l);
+  form(`<h2>Досрочное погашение</h2>
+    <div class="hint">${esc(l.name)} · долг ${fmt(d)}. Ежемесячный платёж не меняется — сократится срок.</div>
+    <label>Сумма, €</label>
+    <input id="eSum" inputmode="decimal" placeholder="до ${fmt(d)}">
+    <div class="btns"><button class="ghost" id="eAll">Весь долг</button></div>
+    <button data-go style="margin-top:10px">Погасить</button>`,
+    bg => run('early', id, money(bg.querySelector('#eSum').value)),
+    bg => bg.querySelector('#eAll').onclick = () => bg.querySelector('#eSum').value = d);
+}
+
+// ================== старт ==================
+(async () => {
+  const raw = await loadRaw();
+  try { S = raw ? JSON.parse(raw) : null; } catch { S = null; }
+  if (!S) { S = await loadOld(); if (S) await save(); }
   render();
-});
+})();
 </script>
 </body>
 </html>
