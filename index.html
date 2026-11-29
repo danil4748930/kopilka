@@ -56,7 +56,8 @@
   .bank .accent { color: var(--accent); }
   .spark { display: block; width: 100%; height: 44px; margin-top: 8px; }
   .segs { display: flex; gap: 3px; margin-top: 12px; }
-  .segs i { flex: 1; height: 6px; background: var(--field); border-radius: 1px; }
+  .segs i { flex: 1; height: 7px; background: #2f2f34; border: 1px solid #4a4a52; border-radius: 2px; }
+  .segs i.on, .segs i.late { border-color: transparent; }
   .segs i.on { background: var(--accent); }
   .segs i.late { background: var(--bad); }
   .chip { width: 28px; height: 20px; border-radius: 3px; border: 1px solid var(--accent); opacity: .7; }
@@ -455,46 +456,53 @@ function render() {
 const bigSum = v => `<div class="sum" data-v="${cents(v)}">${numTxt(v)}<small> €</small></div>`;
 const numTxt = v => cents(v).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
-// история «всей подушки» по дням (для графика на карте)
-function cushionSeries() {
-  let v = 0; const byDay = new Map();
+// история баланса сбережений по операциям: точка старта + каждое изменение (вверх или вниз)
+function savingsSeries() {
+  let v = 0; const pts = [];
   [...S.ops].reverse().forEach(o => {
     if (o.t === 'start') v = o.a;
-    else if (['monthly', 'topup', 'fine', 'fix'].includes(o.t)) v += o.a;
-    else if (o.t === 'del') v -= o.a;
-    byDay.set(o.d, cents(v));
+    else if (['monthly', 'topup', 'pay', 'early', 'fine', 'fix'].includes(o.t)) v += o.a;
+    else if (o.t === 'loan') v -= o.a;
+    else return;                       // closed / del не меняют сумму на счёте
+    pts.push(cents(v));
   });
-  const pts = [...byDay.entries()];
-  if (!pts.length) return [];
-  pts.push([today(), cushion()]);
-  return pts;
+  if (!pts.length || pts.at(-1) !== cents(S.savings)) pts.push(cents(S.savings));
+  return pts.slice(-40);
 }
 function sparkline() {
-  const pts = cushionSeries();
-  if (pts.length < 2) return '';
-  const t0 = new Date(pts[0][0]).getTime(), t1 = Math.max(new Date(pts.at(-1)[0]).getTime(), t0 + 864e5);
-  const vs = pts.map(p => p[1]), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
-  const W = 300, H = 44;
-  const xy = pts.map(([d, v]) => [((new Date(d).getTime() - t0) / (t1 - t0)) * (W - 4) + 2, H - 4 - ((v - lo) / span) * (H - 10)]);
-  const line = xy.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ');
-  const last = xy.at(-1);
+  const pts = savingsSeries();
+  const W = 300, H = 46, pad = 4;
+  const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo;
+  const y = v => span ? H - pad - ((v - lo) / span) * (H - pad * 2 - 4) : H / 2;
+  // одна точка (только старт) — ровная линия от старта
+  const n = pts.length, xs = i => n === 1 ? W - pad : pad + (i / (n - 1)) * (W - pad * 2);
+  const xy = n === 1 ? [[pad, y(pts[0])], [W - pad, y(pts[0])]] : pts.map((v, i) => [xs(i), y(v)]);
+  const line = xy.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+  const dots = n <= 24 ? pts.map((v, i) => {
+    if (i === 0 && n > 1) return '';
+    const up = i === 0 || v >= pts[i - 1];
+    return `<circle cx="${xs(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.2" fill="${up ? 'var(--accent)' : 'var(--bad)'}"/>`;
+  }).join('') : '';
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-    <polygon points="2,${H} ${line} ${last[0].toFixed(1)},${H}" fill="var(--accent-dim)"/>
-    <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+    <polygon points="${xy[0][0].toFixed(1)},${H} ${line} ${xy.at(-1)[0].toFixed(1)},${H}" fill="var(--accent-dim)"/>
+    <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    <circle cx="${xy[0][0].toFixed(1)}" cy="${xy[0][1].toFixed(1)}" r="2.6" fill="var(--card)" stroke="var(--hint)" stroke-width="1.2"/>
+    ${dots}
   </svg>`;
 }
 
 function savingsCard() {
   const d = debt();
   const start = S.ops.filter(o => o.t === 'start').at(-1);
-  const grow = start ? cushion() - start.a : 0;
+  const grow = start ? S.savings - start.a : 0;
   return `<div class="bank save">
     <div class="top"><b>${esc(S.name)}</b><span>Сбережения</span></div>
     ${bigSum(S.savings)}
     ${d > 0 ? `<div class="minus">−${fmt(d)} в кредитах</div>` : `<div class="sub">Долгов нет</div>`}
     ${sparkline()}
-    <div class="sub" style="display:flex;justify-content:space-between"><span>подушка <span class="num">${fmt(cushion())}</span></span>
-      ${start ? `<span class="num ${grow >= 0 ? 'accent' : ''}">${grow >= 0 ? '+' : '−'}${fmt(Math.abs(grow))}</span>` : ''}</div>
+    <div class="sub" style="display:flex;justify-content:space-between"><span>со старта${start ? ' · ' + dShort(start.d) : ''}</span>
+      ${start ? `<span class="num" style="color:${grow > 0 ? 'var(--accent)' : grow < 0 ? 'var(--bad)' : 'var(--hint)'}">${grow > 0 ? '+' : grow < 0 ? '−' : '±'}${fmt(Math.abs(grow))}</span>` : ''}</div>
+    ${d > 0 ? `<div class="sub">вся подушка <span class="num">${fmt(cushion())}</span></div>` : ''}
     ${goalLine()}
   </div>`;
 }
