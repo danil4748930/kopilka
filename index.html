@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Копилка</title>
+<!-- установка на экран «Домой» (iPhone/Android) -->
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Копилка">
+<meta name="theme-color" content="#0b0b0c">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -29,7 +37,9 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text); }
-  body { font: 15px/1.45 Inter, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 16px 16px calc(84px + env(safe-area-inset-bottom)); }
+  body { font: 15px/1.45 Inter, -apple-system, "Segoe UI", Roboto, sans-serif; padding: calc(16px + env(safe-area-inset-top)) 16px calc(84px + env(safe-area-inset-bottom)); }
+  textarea { width: 100%; min-height: 110px; padding: 10px 12px; font: 12px/1.4 var(--mono); border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--text); resize: vertical; word-break: break-all; }
+  textarea:focus { outline: none; border-color: var(--accent); }
   h1 { font-size: 22px; font-weight: 700; margin: 4px 0 14px; letter-spacing: -.3px; }
   h2 { font-size: 12px; font-weight: 600; margin: 22px 0 10px; color: var(--hint); text-transform: uppercase; letter-spacing: 1.2px; }
   .hidden { display: none !important; }
@@ -171,6 +181,8 @@ if (tg) {
   try { tg.disableVerticalSwipes(); } catch {}   // чтобы свайпы по картам не сворачивали приложение
 }
 const $ = s => document.querySelector(s);
+// открыто как приложение с экрана «Домой» (а не в Telegram/браузере)
+const standalone = (() => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch { return false; } })();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cents = n => (Math.round(n * 100) / 100) || 0;
 const fmt = n => cents(n).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' €';
@@ -938,6 +950,17 @@ function renderSettings() {
       <button class="ghost" id="fGo" style="margin-top:10px">Исправить</button>
     </div>
 
+    <h2>Перенос данных</h2>
+    <div class="box">
+      <div class="hint">Данные в Telegram и в приложении на телефоне хранятся отдельно. Чтобы перенести: «Скопировать» здесь → «Вставить» там.</div>
+      <div class="btns">
+        <button class="ghost" id="xOut">Скопировать данные</button>
+        <button class="ghost" id="xIn">Вставить данные</button>
+      </div>
+      <div class="hint" style="margin-top:10px">${standalone ? 'Приложение установлено на экран «Домой».'
+        : 'Установить на iPhone: открой ссылку в Safari → «Поделиться» → «На экран „Домой“».'}</div>
+    </div>
+
     <h2>Сбросить всё</h2>
     <div class="box">
       <label>Впиши слово СБРОС</label>
@@ -977,6 +1000,8 @@ function renderSettings() {
     const e = act.fix(v); if (e) return toast(e);
     await save(); haptic('success'); toast('Баланс исправлен'); render();
   };
+  $('#xOut').onclick = sheetExport;
+  $('#xIn').onclick = sheetImport;
   $('#rGo').onclick = async () => {
     if ($('#rWord').value.trim().toUpperCase() !== 'СБРОС') { haptic('error'); return toast('Впиши СБРОС'); }
     S = null; savedParts = savedParts || 1;
@@ -1093,6 +1118,50 @@ function sheetEarly(id) {
 }
 
 // ================== старт ==================
+// ===== перенос данных между Telegram и приложением на телефоне =====
+const toCode = obj => 'KOP1:' + btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
+const fromCode = code => JSON.parse(decodeURIComponent(escape(atob(code.trim().replace(/^KOP1:/, '').replace(/\s/g, '')))));
+
+function sheetExport() {
+  const code = toCode(S);
+  openSheet(`<h2>Скопировать данные</h2>
+    <div class="hint" style="margin-bottom:8px">Это все твои данные одним кодом. Скопируй и вставь в другой версии приложения через «Вставить данные».</div>
+    <textarea id="xCode" readonly>${code}</textarea>
+    <button id="xCopy" style="margin-top:10px">Скопировать</button>`, bg => {
+    bg.querySelector('#xCopy').onclick = async () => {
+      const ta = bg.querySelector('#xCode');
+      try { await navigator.clipboard.writeText(code); }
+      catch { ta.focus(); ta.select(); ta.setSelectionRange(0, code.length); try { document.execCommand('copy'); } catch {} }
+      haptic('success'); toast('Скопировано');
+    };
+  });
+}
+
+function sheetImport() {
+  openSheet(`<h2>Вставить данные</h2>
+    <div class="hint" style="margin-bottom:8px">Вставь код из «Скопировать данные». <b style="color:var(--bad)">Текущие данные здесь будут заменены.</b></div>
+    <textarea id="xIn2" placeholder="KOP1:..."></textarea>
+    <div class="err" id="xErr"></div>
+    <button id="xGo" style="margin-top:10px">Загрузить</button>`, bg => {
+    const go = bg.querySelector('#xGo');
+    let armed = false, data = null;
+    go.onclick = async () => {
+      if (!armed) {
+        try { data = fromCode(bg.querySelector('#xIn2').value); if (!data || !Array.isArray(data.ops) || typeof data.savings !== 'number') throw 0; }
+        catch { haptic('error'); bg.querySelector('#xErr').textContent = 'Код не распознан. Скопируй его целиком.'; return; }
+        armed = true; go.textContent = `Да, заменить (сбережения ${fmt(data.savings)})`; go.classList.add('red');
+        return;
+      }
+      S = data; S.fine ??= { ...FINE_DEF }; S.goal ??= null;
+      if (S.lim === undefined) S.lim = activeLoans().length ? liveLimit() : null;
+      await save(); haptic('success'); closeSheet(); toast('Данные загружены'); tab = 'home'; hist.length = 0; render();
+    };
+  });
+}
+
+// офлайн-режим для приложения на экране «Домой»
+try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}
+
 (async () => {
   const raw = await loadRaw();
   try { S = raw ? JSON.parse(raw) : null; } catch { S = null; }
