@@ -5,131 +5,149 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Копилка</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
+  /* тема: Spotify-чёрный + один тёплый киберпанк-акцент */
   :root {
     color-scheme: dark;
-    --bg: #11151f;
-    --card: #1c2230;
-    --field: #252c3d;
-    --line: #2a3142;
-    --text: #e8ecf3;
-    --hint: #8b93a7;
-    --accent: #4f8cff;
-    --ok: #34c77b;
-    --warn: #f0a04b;
-    --bad: #ff5d5d;
+    --bg: #0b0b0c;
+    --card: #161617;
+    --card2: #1d1d1f;
+    --field: #232325;
+    --line: #2a2a2d;
+    --text: #f2f2f2;
+    --hint: #8a8a8f;
+    --accent: #f6d32d;          /* тёплый жёлтый */
+    --accent-ink: #1a1600;      /* текст на жёлтом */
+    --accent-dim: rgba(246, 211, 45, .14);
+    --ok: #f6d32d;
+    --warn: #ff9f1a;
+    --bad: #ff4d5e;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    --cut: 18px;                /* срез угла у карт */
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text); }
-  body { font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 16px 16px calc(84px + env(safe-area-inset-bottom)); }
-  h1 { font-size: 20px; margin: 4px 0 14px; }
-  h2 { font-size: 16px; margin: 18px 0 10px; }
+  body { font: 15px/1.45 Inter, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 16px 16px calc(84px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 22px; font-weight: 700; margin: 4px 0 14px; letter-spacing: -.3px; }
+  h2 { font-size: 12px; font-weight: 600; margin: 22px 0 10px; color: var(--hint); text-transform: uppercase; letter-spacing: 1.2px; }
   .hidden { display: none !important; }
   .hint { font-size: 12px; color: var(--hint); }
-  .box { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .box { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .num { font-family: var(--mono); letter-spacing: -.3px; }
 
-  /* карты */
-  .bank { border-radius: 18px; padding: 18px; margin-bottom: 12px; position: relative; overflow: hidden; color: #fff; }
-  .bank::after { content: ""; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: rgba(255,255,255,.08); }
-  .bank.save { background: linear-gradient(135deg, #0f8a5f, #14506e); min-height: 170px; }
-  .bank.credit { background: linear-gradient(135deg, #5b3fd1, #2a2f7a); }
-  .bank .top { display: flex; justify-content: space-between; font-size: 13px; opacity: .85; }
-  .bank .sum { font-size: 32px; font-weight: 700; margin: 18px 0 4px; letter-spacing: .3px; }
-  .bank .minus { color: #ffb3b3; font-weight: 600; }
-  .bank .sub { font-size: 12px; opacity: .8; margin-top: 2px; }
-  .bank .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-  .bank .row3 b { display: block; font-size: 16px; }
-  .bank .row3 span { font-size: 11px; opacity: .8; }
-  .chip { width: 34px; height: 24px; border-radius: 5px; background: linear-gradient(135deg, #e8c66a, #b8923a); }
+  /* карты — тёмные со срезанным углом */
+  .bank { background: var(--card); border: 1px solid var(--line); padding: 18px; margin-bottom: 12px; position: relative; overflow: hidden; color: var(--text);
+    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); border-radius: 14px; }
+  .bank::before { content: ""; position: absolute; top: 0; right: 0; width: calc(var(--cut) * 1.42); height: 1px; background: var(--accent);
+    transform-origin: right top; transform: rotate(45deg) translate(0, 0); right: -1px; }
+  .bank .top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--hint); text-transform: uppercase; letter-spacing: 1px; padding-right: 14px; }
+  .bank .top b { color: var(--text); text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; }
+  .bank .sum { font-family: var(--mono); font-size: 32px; font-weight: 700; margin: 14px 0 2px; letter-spacing: -1px; }
+  .bank .sum small { font-size: 18px; color: var(--hint); font-weight: 500; }
+  .bank .minus { color: var(--bad); font-family: var(--mono); font-size: 13px; font-weight: 500; }
+  .bank .sub { font-size: 12px; color: var(--hint); margin-top: 2px; }
+  .bank .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .bank .row3 b { display: block; font-size: 14px; font-family: var(--mono); font-weight: 500; }
+  .bank .row3 span { font-size: 11px; color: var(--hint); }
+  .bank.save { border-color: #33301a; }
+  .bank.new { border-style: dashed; background: transparent; }
+  .bank .accent { color: var(--accent); }
+  .spark { display: block; width: 100%; height: 44px; margin-top: 8px; }
+  .segs { display: flex; gap: 3px; margin-top: 12px; }
+  .segs i { flex: 1; height: 6px; background: var(--field); border-radius: 1px; }
+  .segs i.on { background: var(--accent); }
+  .segs i.late { background: var(--bad); }
+  .chip { width: 28px; height: 20px; border-radius: 3px; border: 1px solid var(--accent); opacity: .7; }
 
-  /* карусель карт на главной */
+  /* карусель */
   .carousel { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 2px 16px; scroll-padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain; }
   .carousel::-webkit-scrollbar { display: none; }
-  .carousel .bank { flex: 0 0 88%; scroll-snap-align: start; margin-bottom: 0; min-height: 196px; cursor: grab; }
-  .dots { display: flex; justify-content: center; gap: 6px; margin: 10px 0 14px; }
-  .dots span { width: 7px; height: 7px; border-radius: 4px; background: var(--line); transition: all .2s; cursor: pointer; }
-  .dots span.on { background: var(--accent); width: 20px; }
+  .carousel .bank { flex: 0 0 88%; scroll-snap-align: start; margin-bottom: 0; min-height: 200px; cursor: grab; padding-bottom: 28px; }
+  .dots { display: flex; justify-content: center; gap: 6px; margin: 12px 0 16px; }
+  .dots span { width: 6px; height: 6px; border-radius: 1px; background: var(--line); transition: all .25s; cursor: pointer; }
+  .dots span.on { background: var(--accent); width: 22px; }
+  .bank .tap { position: absolute; right: 14px; bottom: 8px; font-size: 11px; color: var(--hint); }
   .link { background: none; color: var(--accent); padding: 10px 0 0; font-weight: 500; }
-  .backbtn { width: auto; background: none; color: var(--accent); padding: 0 0 8px; font-size: 16px; font-weight: 500; }
-  .sheet { position: relative; }
-  .sheet-x { position: absolute; right: 12px; top: 12px; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--field); color: var(--hint); font-size: 14px; }
-  .bank.new { background: linear-gradient(135deg, #2b3446, #1a2030); border: 1px dashed #3b4660; }
-  .bank.loanc { background: linear-gradient(135deg, #5b3fd1, #2a2f7a); }
-  .bank.loanc.c1 { background: linear-gradient(135deg, #b8456b, #5a2a6e); }
-  .bank.loanc.c2 { background: linear-gradient(135deg, #c27a2c, #6b3b1f); }
-  .bank.loanc.c3 { background: linear-gradient(135deg, #2f7fb8, #1f3f6b); }
-  .bank .tap { position: absolute; right: 14px; bottom: 8px; font-size: 11px; opacity: .6; }
-  .carousel .bank { padding-bottom: 28px; }
-  .bank .mini { height: 5px; background: rgba(255,255,255,.2); border-radius: 3px; overflow: hidden; margin-top: 10px; }
-  .bank .mini > div { height: 100%; background: #fff; }
-  button.locked { background: var(--field); color: var(--hint); }
-  .kv { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .backbtn { width: auto; background: none; color: var(--text); padding: 0 0 10px; font-size: 15px; font-weight: 500; }
+  .backbtn::first-letter { color: var(--accent); }
+  .kv { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
   .kv:last-child { border-bottom: 0; }
   .kv span:first-child { color: var(--hint); }
+  .kv span:last-child { font-family: var(--mono); text-align: right; }
   .goal { margin-top: 12px; }
-  .gbar { height: 6px; background: rgba(255,255,255,.18); border-radius: 4px; overflow: hidden; margin-top: 5px; }
-  .gbar > div { height: 100%; background: #fff; border-radius: 4px; }
-  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
-  .stats b { font-size: 17px; }
+  .gbar { height: 4px; background: var(--field); border-radius: 2px; overflow: hidden; margin-top: 5px; }
+  .gbar > div { height: 100%; background: var(--accent); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; }
+  .stats b { font-size: 17px; font-family: var(--mono); font-weight: 500; }
   .switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .switch input { width: 46px; height: 26px; accent-color: var(--accent); flex: none; }
   .row2 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .row2 label { margin-top: 10px; }
 
   /* кнопки и поля */
-  button { font: inherit; border: 0; border-radius: 12px; padding: 12px; width: 100%; font-weight: 600; cursor: pointer; background: var(--accent); color: #fff; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 13px; width: 100%; font-weight: 600; cursor: pointer; background: var(--accent); color: var(--accent-ink);
+    transition: transform .08s ease, filter .15s; }
+  button:active { transform: scale(.97); filter: brightness(.92); }
   button.ghost { background: var(--field); color: var(--text); }
   button.red { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
-  button.small { width: auto; padding: 8px 12px; font-size: 13px; border-radius: 10px; }
-  button:disabled { opacity: .45; }
+  button.small { width: auto; padding: 8px 12px; font-size: 13px; border-radius: 8px; }
+  button.locked, button:disabled { background: var(--field); color: var(--hint); opacity: 1; }
   .btns { display: flex; gap: 8px; margin-top: 10px; }
   .btns > button { flex: 1; }
   label { display: block; font-size: 13px; color: var(--hint); margin: 12px 0 5px; }
   input, select { width: 100%; padding: 11px 12px; font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--text); }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
   input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
-  .val { float: right; color: var(--text); font-weight: 600; }
+  .val { float: right; color: var(--text); font-weight: 600; font-family: var(--mono); }
   .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .seg button { background: var(--field); color: var(--text); font-weight: 500; padding: 10px 6px; font-size: 14px; }
-  .seg button.on { background: var(--accent); color: #fff; }
+  .seg button.on { background: var(--accent); color: var(--accent-ink); }
   .err { color: var(--bad); font-size: 13px; margin-top: 8px; min-height: 1px; }
 
   /* списки */
-  .item { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+  .item { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
   .item:last-child { border-bottom: 0; }
-  .item .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--field); flex: none; font-size: 18px; }
+  .item .ic { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; background: var(--field); flex: none; font-size: 16px; color: var(--hint); }
+  .item .ic svg { width: 18px; height: 18px; }
   .item .mid { flex: 1; min-width: 0; }
   .item .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .item .s { font-size: 12px; color: var(--hint); }
-  .item .r { text-align: right; font-weight: 600; white-space: nowrap; }
-  .plus { color: var(--ok); } .minusc { color: var(--bad); }
+  .item .r { text-align: right; font-weight: 500; white-space: nowrap; font-family: var(--mono); }
+  .plus { color: var(--accent); } .minusc { color: var(--bad); }
   .late .s { color: var(--bad); }
   .soon .s { color: var(--warn); }
-  .progress { height: 8px; background: var(--field); border-radius: 5px; overflow: hidden; margin: 8px 0 4px; }
-  .progress > div { height: 100%; background: var(--ok); }
+  .progress { height: 4px; background: var(--field); border-radius: 2px; overflow: hidden; margin: 10px 0 6px; }
+  .progress > div { height: 100%; background: var(--accent); }
   .loan h3 { margin: 0; font-size: 16px; display: flex; justify-content: space-between; }
+  .loan h3 span:last-child { font-family: var(--mono); }
   .sched { margin-top: 8px; font-size: 13px; }
-  .sched div { display: flex; justify-content: space-between; padding: 4px 0; color: var(--hint); }
-  .sched div.paid { text-decoration: line-through; opacity: .6; }
-  .sched div.next { color: var(--text); font-weight: 600; }
+  .sched div { display: flex; justify-content: space-between; padding: 5px 0; color: var(--hint); }
+  .sched div span:last-child { font-family: var(--mono); }
+  .sched div.paid { text-decoration: line-through; opacity: .5; }
+  .sched div.next { color: var(--accent); font-weight: 600; }
   .empty { text-align: center; color: var(--hint); padding: 22px 8px; }
-  .banner { border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; }
-  .banner.soon { background: color-mix(in srgb, var(--warn) 18%, var(--card)); color: var(--warn); }
-  .banner.late { background: color-mix(in srgb, var(--bad) 18%, var(--card)); color: var(--bad); }
-  .banner.ok { background: color-mix(in srgb, var(--ok) 14%, var(--card)); color: var(--ok); }
+  .banner { border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600; border-left: 3px solid; }
+  .banner.soon { background: rgba(255,159,26,.1); color: var(--warn); }
+  .banner.late { background: rgba(255,77,94,.1); color: var(--bad); }
+  .banner.ok { background: var(--accent-dim); color: var(--accent); }
 
   /* нижнее меню */
-  nav { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: #161b27; border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); z-index: 5; }
-  nav button { background: none; color: var(--hint); font-size: 11px; font-weight: 500; padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-  nav button i { font-style: normal; font-size: 20px; filter: grayscale(1); opacity: .7; }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: rgba(11,11,12,.96); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); z-index: 5; }
+  nav button { background: none; color: var(--hint); font-size: 11px; font-weight: 500; padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  nav button:active { transform: none; }
+  nav button svg { width: 22px; height: 22px; }
   nav button.on { color: var(--accent); }
-  nav button.on i { filter: none; opacity: 1; }
 
   /* шторка */
-  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 10; display: flex; align-items: flex-end; }
-  .sheet { background: var(--card); width: 100%; border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 90vh; overflow-y: auto; animation: up .2s ease-out; }
-  .sheet h2 { margin-top: 0; }
+  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 10; display: flex; align-items: flex-end; }
+  .sheet { position: relative; background: var(--card); width: 100%; border-radius: 16px 16px 0 0; border-top: 1px solid var(--line); padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 90vh; overflow-y: auto; animation: up .22s ease-out; }
+  .sheet h2 { margin-top: 0; color: var(--text); font-size: 18px; text-transform: none; letter-spacing: 0; font-weight: 700; }
+  .sheet .box { background: var(--card2) !important; }
+  .sheet-x { position: absolute; right: 12px; top: 12px; width: 32px; height: 32px; padding: 0; border-radius: 8px; background: var(--field); color: var(--hint); font-size: 14px; }
   @keyframes up { from { transform: translateY(40px); opacity: .4; } }
-  .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: #2c3447; padding: 10px 16px; border-radius: 10px; z-index: 20; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--field); border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; z-index: 20; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -137,10 +155,10 @@
 <main id="page"></main>
 
 <nav id="nav">
-  <button data-tab="home"><i>🏠</i>Главная</button>
-  <button data-tab="credit"><i>💳</i>Кредиты</button>
-  <button data-tab="history"><i>📜</i>История</button>
-  <button data-tab="settings"><i>⚙️</i>Настройки</button>
+  <button data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>Главная</button>
+  <button data-tab="credit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6.5 15h4"/></svg>Кредиты</button>
+  <button data-tab="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>История</button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Настройки</button>
 </nav>
 
 <script>
@@ -148,7 +166,7 @@
 const tg = window.Telegram?.WebApp;
 if (tg) {
   tg.ready(); tg.expand();
-  try { tg.setHeaderColor('#11151f'); tg.setBackgroundColor('#11151f'); } catch {}
+  try { tg.setHeaderColor('#0b0b0c'); tg.setBackgroundColor('#0b0b0c'); tg.setBottomBarColor?.('#0b0b0c'); } catch {}
   try { tg.disableVerticalSwipes(); } catch {}   // чтобы свайпы по картам не сворачивали приложение
 }
 const $ = s => document.querySelector(s);
@@ -433,12 +451,50 @@ function render() {
   }
 }
 
+// крупная сумма: цифры моноширинным, «€» мелко; data-v — для анимации докрутки
+const bigSum = v => `<div class="sum" data-v="${cents(v)}">${numTxt(v)}<small> €</small></div>`;
+const numTxt = v => cents(v).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+// история «всей подушки» по дням (для графика на карте)
+function cushionSeries() {
+  let v = 0; const byDay = new Map();
+  [...S.ops].reverse().forEach(o => {
+    if (o.t === 'start') v = o.a;
+    else if (['monthly', 'topup', 'fine', 'fix'].includes(o.t)) v += o.a;
+    else if (o.t === 'del') v -= o.a;
+    byDay.set(o.d, cents(v));
+  });
+  const pts = [...byDay.entries()];
+  if (!pts.length) return [];
+  pts.push([today(), cushion()]);
+  return pts;
+}
+function sparkline() {
+  const pts = cushionSeries();
+  if (pts.length < 2) return '';
+  const t0 = new Date(pts[0][0]).getTime(), t1 = Math.max(new Date(pts.at(-1)[0]).getTime(), t0 + 864e5);
+  const vs = pts.map(p => p[1]), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const W = 300, H = 44;
+  const xy = pts.map(([d, v]) => [((new Date(d).getTime() - t0) / (t1 - t0)) * (W - 4) + 2, H - 4 - ((v - lo) / span) * (H - 10)]);
+  const line = xy.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ');
+  const last = xy.at(-1);
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <polygon points="2,${H} ${line} ${last[0].toFixed(1)},${H}" fill="var(--accent-dim)"/>
+    <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+  </svg>`;
+}
+
 function savingsCard() {
   const d = debt();
+  const start = S.ops.filter(o => o.t === 'start').at(-1);
+  const grow = start ? cushion() - start.a : 0;
   return `<div class="bank save">
-    <div class="top"><span>${esc(S.name)}</span><span>💰 Сбережения</span></div>
-    <div class="sum">${fmt(S.savings)}</div>
-    ${d > 0 ? `<div class="minus">−${fmt(d)} в кредите</div><div class="sub">Вся подушка: ${fmt(cushion())}</div>` : `<div class="sub">Долгов нет 👌</div>`}
+    <div class="top"><b>${esc(S.name)}</b><span>Сбережения</span></div>
+    ${bigSum(S.savings)}
+    ${d > 0 ? `<div class="minus">−${fmt(d)} в кредитах</div>` : `<div class="sub">Долгов нет</div>`}
+    ${sparkline()}
+    <div class="sub" style="display:flex;justify-content:space-between"><span>подушка <span class="num">${fmt(cushion())}</span></span>
+      ${start ? `<span class="num ${grow >= 0 ? 'accent' : ''}">${grow >= 0 ? '+' : '−'}${fmt(Math.abs(grow))}</span>` : ''}</div>
     ${goalLine()}
   </div>`;
 }
@@ -447,7 +503,7 @@ function goalLine() {
   const g = S.goal; if (!g) return '';
   const pr = Math.min(100, S.savings / g.amount * 100);
   return `<div class="goal">
-    <div class="sub" style="display:flex;justify-content:space-between"><span>🎯 ${esc(g.name)}</span><span>${pr >= 100 ? 'цель достигнута 🎉' : Math.floor(pr) + '% из ' + fmt(g.amount)}</span></div>
+    <div class="sub" style="display:flex;justify-content:space-between"><span>Цель · ${esc(g.name)}</span><span class="num">${pr >= 100 ? 'достигнута' : Math.floor(pr) + '% / ' + fmt(g.amount)}</span></div>
     <div class="gbar"><div style="width:${pr}%"></div></div>
   </div>`;
 }
@@ -455,8 +511,8 @@ function goalLine() {
 function creditCard() {
   const frozen = activeLoans().length > 0;
   return `<div class="bank new">
-    <div class="top"><span>＋ Новый кредит</span><span>${frozen ? '🔒 лимит заморожен' : 'лимит ' + S.pct + '%'}</span></div>
-    <div class="sum">${fmt(avail())}</div>
+    <div class="top"><b>＋ Новый кредит</b><span>${frozen ? 'лимит заморожен' : 'лимит ' + S.pct + '%'}</span></div>
+    ${bigSum(avail())}
     <div class="sub">можно взять сейчас</div>
     <div class="row3">
       <div><b>${fmt(limit())}</b><span>лимит</span></div>
@@ -465,15 +521,16 @@ function creditCard() {
     </div>
   </div>`;
 }
-// отдельная карта на каждый кредит
-function loanCard(l, i) {
-  const d = loanDebt(l) + loanFines(l), total = cents(l.pays.reduce((a, p) => a + p.a, 0));
-  const paid = cents(total - loanDebt(l)), next = unpaid(l)[0];
-  return `<div class="bank loanc c${i % 4}">
-    <div class="top"><span>${esc(l.name)}</span><div class="chip"></div></div>
-    <div class="sum">${fmt(d)}</div>
-    <div class="sub">осталось вернуть из ${fmt(l.amount)}</div>
-    <div class="mini"><div style="width:${total ? paid / total * 100 : 0}%"></div></div>
+// отдельная карта на каждый кредит: шкала платежей вместо полосы
+function loanCard(l) {
+  const d = loanDebt(l) + loanFines(l), next = unpaid(l)[0];
+  const segs = l.pays.map(p => `<i class="${p.paid ? 'on' : daysTo(p.d) < 0 ? 'late' : ''}"></i>`).join('');
+  const done = l.pays.filter(p => p.paid).length;
+  return `<div class="bank loanc">
+    <div class="top"><b>${esc(l.name)}</b><span class="num">${done}/${l.pays.length}</span></div>
+    ${bigSum(d)}
+    <div class="sub">осталось из <span class="num">${fmt(l.amount)}</span></div>
+    <div class="segs">${segs}</div>
     <div class="row3">
       <div><b>${fmt(next.a)}</b><span>платёж</span></div>
       <div><b>${new Date(next.d + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</b><span>срок</span></div>
@@ -481,10 +538,43 @@ function loanCard(l, i) {
     </div>
   </div>`;
 }
+
+// анимация: сумма плавно докручивается от прошлого значения к новому
+const shownVals = {};
+function animateNums(root = document) {
+  root.querySelectorAll('.sum[data-v]').forEach((el, i) => {
+    const key = (el.closest('.bank')?.querySelector('.top b')?.textContent || '') + i;
+    const to = Number(el.dataset.v), from = shownVals[key] ?? to;
+    shownVals[key] = to;
+    if (from === to) return;
+    const small = el.querySelector('small').outerHTML, t0 = performance.now(), dur = 600;
+    const step = t => {
+      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.innerHTML = numTxt(from + (to - from) * e) + small;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+// линейные иконки вместо эмодзи
+const ICON = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const IC = {
+  in: ICON('<path d="M12 5v14M5 12h14"/>'),
+  out: ICON('<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19"/>'),
+  ok: ICON('<path d="M5 12.5l4.5 4.5L19 7"/>'),
+  bolt: ICON('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
+  flag: ICON('<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'),
+  warn: ICON('<path d="M12 3 2 20h20zM12 10v4M12 17h0"/>'),
+  del: ICON('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+  edit: ICON('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
+  star: ICON('<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>'),
+  save: ICON('<path d="M4 7h16v12H4zM8 7V5h8v2M12 11v4M10 13h4"/>'),
+};
 function obligationItem(o) {
   const n = daysTo(o.date), cls = n < 0 ? 'late' : n <= 3 ? 'soon' : '';
   return `<div class="item ${cls}">
-    <div class="ic">${o.kind === 'loan' ? '💳' : '💰'}</div>
+    <div class="ic">${o.kind === 'loan' ? IC.out : IC.save}</div>
     <div class="mid"><div class="t">${esc(o.title)}</div><div class="s">${o.kind === 'monthly' ? monthName(o.ym) + ' · ' : ''}${whenText(o.date)}${fineNote(o)}</div></div>
     <div class="r">${fmt(o.amount + (o.fine || 0))}<br>${o.kind === 'loan' && !canPay({ d: o.date })
       ? `<button class="small locked" disabled>с ${dShort(payOpensOn({ d: o.date }))}</button>`
@@ -507,11 +597,11 @@ function bindPayButtons(root) {
 function bannerFor(obs, okText) {
   const first = obs[0];
   // зелёная плашка — только в день, когда внёс (okText передаётся только тогда)
-  if (okText && (!first || !canPay({ d: first.date }) || first.kind === 'monthly' && first.ym > dueYM())) return `<div class="banner ok">✅ ${okText}</div>`;
+  if (okText && (!first || !canPay({ d: first.date }) || first.kind === 'monthly' && first.ym > dueYM())) return `<div class="banner ok">${okText}</div>`;
   if (!first) return '';
   const n = daysTo(first.date);
-  if (n < 0) return `<div class="banner late">⚠️ Просрочено: ${esc(first.title)} — ${fmt(first.amount + first.fine)}${first.fine ? ` (в т.ч. штраф ${fmt(first.fine)})` : graceLeft(first.date) !== null ? `<br><span style="font-weight:400">Штраф начнётся через ${graceLeft(first.date) + 1} дн.</span>` : ''}</div>`;
-  if (n <= 3) return `<div class="banner soon">⏰ Платёж ${whenText(first.date)}: ${fmt(first.amount)}</div>`;
+  if (n < 0) return `<div class="banner late">Просрочено: ${esc(first.title)} — ${fmt(first.amount + first.fine)}${first.fine ? ` (в т.ч. штраф ${fmt(first.fine)})` : graceLeft(first.date) !== null ? `<br><span style="font-weight:400">Штраф начнётся через ${graceLeft(first.date) + 1} дн.</span>` : ''}</div>`;
+  if (n <= 3) return `<div class="banner soon">Платёж ${whenText(first.date)}: ${fmt(first.amount)}</div>`;
   return '';
 }
 
@@ -528,6 +618,7 @@ function renderHome() {
     <div id="details"></div>`;
   const car = $('#car');
   [...car.children].forEach(c => c.insertAdjacentHTML('beforeend', '<span class="tap">подробнее ›</span>'));
+  animateNums(car);
   const step = () => car.children[1].offsetLeft - car.children[0].offsetLeft;
   car.scrollLeft = homeSlide * step();
   const kind = i => i === 0 ? 'save' : i === n - 1 ? 'new' : 'loan';
@@ -574,9 +665,9 @@ function detailsSavings() {
     <h2>Ежемесячное вложение</h2>
     <div class="box">${S.monthly > 0
       ? (obs.length ? obs.map(obligationItem).join('')
-        : `<div class="item"><div class="ic">✅</div><div class="mid"><div class="t">${fmt(S.monthly)} в месяц</div>
+        : `<div class="item"><div class="ic" style="color:var(--accent)">${IC.ok}</div><div class="mid"><div class="t">${fmt(S.monthly)} в месяц</div>
            <div class="s">${nm ? `следующее — за ${monthName(nm)}, до ${dFull(payday(nm))}` : 'внесено наперёд'}</div></div></div>`)
-      : '<div class="empty">Не задано.<br><span class="hint">Сумму можно указать в ⚙️ Настройках.</span></div>'}</div>
+      : '<div class="empty">Не задано.<br><span class="hint">Сумму можно указать в Настройках.</span></div>'}</div>
     <h2>Последние операции</h2>
     <div class="box">${recent.length ? recent.map(opItem).join('') : '<div class="empty">Пока пусто</div>'}
       <button class="link" id="bHist">Вся история →</button></div>`;
@@ -597,7 +688,7 @@ function detailsLoan(l) {
     ${bannerFor(obs, paidToday(['pay', 'early'], l.id) ? `Платёж внесён. Следующий — ${dFull(next.d)}` : '')}
     <div class="btns" style="margin-top:0">
       ${ok ? `<button id="bPay">Внести ${fmt(next.a + fine)}</button>`
-           : `<button class="locked" disabled>🔒 с ${dShort(payOpensOn(next)).replace(/ \d+ г\.$/, '')}</button>`}
+           : `<button class="locked" disabled>с ${dShort(payOpensOn(next)).replace(/ \d+ г\.$/, '')}</button>`}
       <button class="ghost" id="bEarly">Досрочно</button>
     </div>
     <h2>График</h2>
@@ -620,7 +711,7 @@ function detailsCredit() {
          Занято ${fmt(debt())}, свободно ${fmt(avail())}.`
       : `${S.pct}% от всей подушки ${fmt(cushion())} = <b style="color:var(--text)">${fmt(limit())}</b>.
          В момент, когда берёшь кредит, лимит замораживается до полного погашения.`}
-      Процент меняется в ⚙️ Настройках.</div>
+      Процент меняется в Настройках.</div>
     ${S.loans.length ? '<button class="link" id="bLoans">Все кредиты, включая закрытые →</button>' : ''}
     ${fineRulesBox()}`;
   $('#bTake').onclick = sheetTake;
@@ -638,7 +729,7 @@ function cardSavingsSheet() {
   const since30 = (() => { const d = new Date(); d.setDate(d.getDate() - 30); return iso(d); })();
   const last30 = sum(ins.filter(o => o.d >= since30));
   const moves = S.ops.filter(o => ['start', 'monthly', 'topup', 'fix', 'loan', 'pay', 'early', 'fine'].includes(o.t)).slice(0, 30);
-  openSheet(`<h2>💰 ${esc(S.name)}</h2>
+  openSheet(`<h2>${esc(S.name)}</h2>
     <div class="box" style="background:var(--field)">
       ${kv('Открыта', start ? dFull(start.d) + ' ' + start.d.slice(0, 4) : '—')}
       ${kv('Стартовая сумма', start ? fmt(start.a) : '—')}
@@ -665,7 +756,7 @@ function cardLoanSheet(l) {
   const fines = cents(l.pays.reduce((a, p) => a + (p.fine || 0), 0));
   const ops = loanOps(l);
   const months = new Set(l.pays.map(p => ymOf(p.d))).size;
-  openSheet(`<h2>💳 ${esc(l.name)}</h2>
+  openSheet(`<h2>${esc(l.name)}</h2>
     <div class="box" style="background:var(--field)">
       ${kv('Открыт', dFull(l.created) + ' ' + l.created.slice(0, 4))}
       ${kv('Взято', fmt(l.amount))}
@@ -690,7 +781,7 @@ function cardCreditSheet() {
   const taken = S.ops.filter(o => o.t === 'loan');
   openSheet(`<h2>＋ Кредитный лимит</h2>
     <div class="box" style="background:var(--field)">
-      ${kv('Лимит', fmt(limit()) + (activeLoans().length ? ' 🔒' : ''))}
+      ${kv('Лимит', fmt(limit()) + (activeLoans().length ? '' : ''))}
       ${kv('Процент от подушки', S.pct + '%')}
       ${kv('Занято', fmt(debt()))}
       ${kv('Свободно', fmt(avail()))}
@@ -712,9 +803,9 @@ function renderCredit() {
     ${creditCard()}
     <button id="bTake">＋ Взять в кредит</button>
     <h2>Активные кредиты</h2>
-    ${act_.length ? act_.map(loanBox).join('') : '<div class="box empty">Активных кредитов нет 🎉</div>'}
+    ${act_.length ? act_.map(loanBox).join('') : '<div class="box empty">Активных кредитов нет</div>'}
     ${closed.length ? `<h2>Закрытые</h2><div class="box">${closed.map(l => `
-      <div class="item"><div class="ic">✅</div><div class="mid"><div class="t">${esc(l.name)}</div>
+      <div class="item"><div class="ic" style="color:var(--accent)">${IC.ok}</div><div class="mid"><div class="t">${esc(l.name)}</div>
       <div class="s">взят ${dShort(l.created)} · закрыт ${dShort(l.pays.at(-1)?.pd || l.created)}</div></div>
       <div class="r">${fmt(l.amount)}</div></div>`).join('')}</div>` : ''}`;
   $('#bTake').onclick = sheetTake;
@@ -746,10 +837,10 @@ function loanBox(l) {
 }
 
 const OPS = {
-  start: ['🏁', 'Старт копилки', 1], monthly: ['💰', 'Ежемесячное вложение', 1], topup: ['➕', 'Пополнение', 1],
-  loan: ['💳', 'Взял в кредит', -1], pay: ['✅', 'Платёж по кредиту', 1], early: ['⚡', 'Досрочное погашение', 1],
-  closed: ['🎉', 'Кредит закрыт', 0], del: ['🗑️', 'Кредит удалён (долг списан)', 0], fix: ['✏️', 'Исправление баланса', 1],
-  fine: ['⚠️', 'Штраф за просрочку', 1],
+  start: [IC.flag, 'Старт копилки', 1], monthly: [IC.save, 'Ежемесячное вложение', 1], topup: [IC.in, 'Пополнение', 1],
+  loan: [IC.out, 'Взял в кредит', -1], pay: [IC.ok, 'Платёж по кредиту', 1], early: [IC.bolt, 'Досрочное погашение', 1],
+  closed: [IC.star, 'Кредит закрыт', 0], del: [IC.del, 'Кредит удалён (долг списан)', 0], fix: [IC.edit, 'Исправление баланса', 1],
+  fine: [IC.warn, 'Штраф за просрочку', 1],
 };
 function renderHistory() {
   const sum = t => cents(S.ops.filter(o => o.t === t).reduce((a, o) => a + o.a, 0));
@@ -776,7 +867,8 @@ function opItem(o) {
   const [ic, name, sign] = OPS[o.t] || ['•', o.t, 0];
   const amt = o.t === 'fix' ? (o.a >= 0 ? '+' : '−') + fmt(Math.abs(o.a)) : (sign > 0 ? '+' : sign < 0 ? '−' : '') + fmt(o.a);
   const cls = o.t === 'fix' ? (o.a >= 0 ? 'plus' : 'minusc') : sign > 0 ? 'plus' : sign < 0 ? 'minusc' : '';
-  return `<div class="item"><div class="ic">${ic}</div>
+  const tint = o.t === 'fine' ? 'var(--bad)' : ['closed', 'pay', 'monthly'].includes(o.t) ? 'var(--accent)' : '';
+  return `<div class="item"><div class="ic" style="${tint ? 'color:' + tint : ''}">${ic}</div>
     <div class="mid"><div class="t">${name}</div><div class="s">${dShort(o.d)}${o.l ? ' · ' + esc(o.l) : ''}${o.m ? ' · за ' + monthName(o.m) : ''}</div></div>
     <div class="r ${cls}">${amt}</div></div>`;
 }
@@ -797,7 +889,7 @@ function renderSettings() {
       <button id="sSave" style="margin-top:14px">Сохранить</button>
     </div>
 
-    <h2>🎯 Цель копилки</h2>
+    <h2>Цель копилки</h2>
     <div class="box">
       <label>На что копишь</label>
       <input id="gName" maxlength="30" value="${esc(S.goal?.name || '')}" placeholder="например Ноутбук">
@@ -809,7 +901,7 @@ function renderSettings() {
       </div>
     </div>
 
-    <h2>⚠️ Штрафы за просрочку</h2>
+    <h2>Штрафы за просрочку</h2>
     <div class="box">
       <div class="switch"><span>Начислять штрафы</span><input type="checkbox" id="fOn" ${S.fine.on ? 'checked' : ''}></div>
       <div class="row2">
@@ -853,12 +945,12 @@ function renderSettings() {
     if (m > 0 && !S.since) S.since = dueYM();
     S.monthly = m;
     S.pct = Math.min(50, Math.max(5, Number($('#sPct').value)));
-    await save(); haptic('success'); toast('Сохранено ✓'); render();
+    await save(); haptic('success'); toast('Сохранено'); render();
   };
   $('#gSave').onclick = async () => {
     const name = $('#gName').value.trim(), amount = money($('#gSum').value);
     if (!name || !(amount > 0)) { haptic('error'); return toast('Впиши название и сумму'); }
-    S.goal = { name, amount }; await save(); haptic('success'); toast('Цель сохранена 🎯'); render();
+    S.goal = { name, amount }; await save(); haptic('success'); toast('Цель сохранена'); render();
   };
   if ($('#gDel')) $('#gDel').onclick = async () => { S.goal = null; await save(); toast('Цель убрана'); render(); };
   $('#fSave').onclick = async () => {
@@ -888,7 +980,7 @@ function renderSettings() {
 
 function renderSetup() {
   $('#page').innerHTML = `
-    <h1>🐷 Добро пожаловать</h1>
+    <h1>Добро пожаловать</h1>
     <div class="box">
       <div class="hint">Это твоя копилка с кредиткой: можно брать из сбережений только в кредит и обязательно возвращать по графику.</div>
       <label>Название карты</label>
