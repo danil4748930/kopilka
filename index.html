@@ -50,6 +50,22 @@
   .dots span { width: 7px; height: 7px; border-radius: 4px; background: var(--line); transition: all .2s; cursor: pointer; }
   .dots span.on { background: var(--accent); width: 20px; }
   .link { background: none; color: var(--accent); padding: 10px 0 0; font-weight: 500; }
+  .backbtn { width: auto; background: none; color: var(--accent); padding: 0 0 8px; font-size: 16px; font-weight: 500; }
+  .sheet { position: relative; }
+  .sheet-x { position: absolute; right: 12px; top: 12px; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--field); color: var(--hint); font-size: 14px; }
+  .bank.new { background: linear-gradient(135deg, #2b3446, #1a2030); border: 1px dashed #3b4660; }
+  .bank.loanc { background: linear-gradient(135deg, #5b3fd1, #2a2f7a); }
+  .bank.loanc.c1 { background: linear-gradient(135deg, #b8456b, #5a2a6e); }
+  .bank.loanc.c2 { background: linear-gradient(135deg, #c27a2c, #6b3b1f); }
+  .bank.loanc.c3 { background: linear-gradient(135deg, #2f7fb8, #1f3f6b); }
+  .bank .tap { position: absolute; right: 14px; bottom: 8px; font-size: 11px; opacity: .6; }
+  .carousel .bank { padding-bottom: 28px; }
+  .bank .mini { height: 5px; background: rgba(255,255,255,.2); border-radius: 3px; overflow: hidden; margin-top: 10px; }
+  .bank .mini > div { height: 100%; background: #fff; }
+  button.locked { background: var(--field); color: var(--hint); }
+  .kv { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .kv:last-child { border-bottom: 0; }
+  .kv span:first-child { color: var(--hint); }
   .goal { margin-top: 12px; }
   .gbar { height: 6px; background: rgba(255,255,255,.18); border-radius: 4px; overflow: hidden; margin-top: 5px; }
   .gbar > div { height: 100%; background: #fff; border-radius: 4px; }
@@ -251,8 +267,16 @@ const loanFines = l => cents(unpaid(l).reduce((a, p) => a + fineFor(p.d, p.a), 0
 const activeLoans = () => S.loans.filter(l => unpaid(l).length);
 const debt = () => cents(S.loans.reduce((a, l) => a + loanDebt(l) + loanFines(l), 0));
 const cushion = () => cents(S.savings + debt());
-const limit = () => Math.floor(cushion() * S.pct / 100);
+// лимит считается от подушки, но пока есть долг — он заморожен (S.lim) и не растёт от пополнений
+const liveLimit = () => Math.floor(cushion() * S.pct / 100);
+const limit = () => activeLoans().length && S.lim != null ? S.lim : liveLimit();
 const avail = () => Math.max(0, cents(limit() - debt()));
+const syncLimit = () => { if (!activeLoans().length) S.lim = null; };
+
+// платить по графику можно только когда наступил период этого платежа (или он просрочен)
+const canPay = p => !!p && ymOf(p.d) <= dueYM();
+const payOpensOn = p => { const d = new Date(payday(ymAdd(ymOf(p.d), -1)) + 'T00:00:00'); d.setDate(d.getDate() + 1); return iso(d); };
+const loanOps = l => S.ops.filter(o => o.lid === l.id || (o.lid == null && o.l === l.name));
 
 function nextMonthlyYM() {
   if (!S.since) return dueYM();
@@ -298,19 +322,23 @@ const act = {
       const a = i === months - 1 ? cents(amount - base * (months - 1)) : base;
       if (a > 0) pays.push({ d: payday(ymAdd(first, i)), a, paid: false, pd: null });
     }
-    S.loans.unshift({ id: S.seq++, name: name || 'Кредит', amount, created: today(), pays });
+    if (!activeLoans().length) S.lim = liveLimit();   // замораживаем лимит на время долга
+    const id = S.seq++;
+    S.loans.unshift({ id, name: name || 'Кредит', amount, created: today(), pays });
     S.savings = cents(S.savings - amount);
-    addOp('loan', amount, { l: name || 'Кредит' });
+    addOp('loan', amount, { l: name || 'Кредит', lid: id });
   },
   pay(id) {
     const l = S.loans.find(x => x.id === id); const p = l && unpaid(l)[0];
     if (!p) return 'Нечего гасить.';
+    if (!canPay(p)) return `Этот платёж можно внести с ${dFull(payOpensOn(p))}. Хочешь раньше — гаси досрочно.`;
     const fine = fineFor(p.d, p.a);
     p.paid = true; p.pd = today(); p.fine = fine || undefined;
     S.savings = cents(S.savings + p.a + fine);
-    addOp('pay', p.a, { l: l.name });
-    if (fine) addOp('fine', fine, { l: l.name });
-    if (!unpaid(l).length) addOp('closed', l.amount, { l: l.name });
+    addOp('pay', p.a, { l: l.name, lid: l.id });
+    if (fine) addOp('fine', fine, { l: l.name, lid: l.id });
+    if (!unpaid(l).length) addOp('closed', l.amount, { l: l.name, lid: l.id });
+    syncLimit();
   },
   early(id, amount) {
     const l = S.loans.find(x => x.id === id);
@@ -327,13 +355,15 @@ const act = {
     }
     l.pays = l.pays.filter(p => p.paid || p.a > 0);
     S.savings = cents(S.savings + amount);
-    addOp('early', amount, { l: l.name });
-    if (!unpaid(l).length) addOp('closed', l.amount, { l: l.name });
+    addOp('early', amount, { l: l.name, lid: l.id });
+    if (!unpaid(l).length) addOp('closed', l.amount, { l: l.name, lid: l.id });
+    syncLimit();
   },
   remove(id) {
     const l = S.loans.find(x => x.id === id); if (!l) return;
-    addOp('del', loanDebt(l), { l: l.name });
+    addOp('del', loanDebt(l), { l: l.name, lid: l.id });
     S.loans = S.loans.filter(x => x.id !== id);
+    syncLimit();
   },
   fix(v) {
     if (!(v >= 0)) return 'Введи сумму.';
@@ -351,14 +381,27 @@ function openSheet(html, onMount) {
   closeSheet();
   const bg = document.createElement('div');
   bg.className = 'sheet-bg'; bg.id = 'sheet';
-  bg.innerHTML = `<div class="sheet">${html}</div>`;
+  bg.innerHTML = `<div class="sheet"><button class="sheet-x" aria-label="Закрыть">✕</button>${html}</div>`;
   bg.addEventListener('click', e => { if (e.target === bg) closeSheet(); });
+  bg.querySelector('.sheet-x').onclick = closeSheet;
   document.body.appendChild(bg);
-  try { tg?.BackButton?.show(); } catch {}
+  updateBack();
   onMount?.(bg);
 }
-function closeSheet() { $('#sheet')?.remove(); try { tg?.BackButton?.hide(); } catch {} }
-try { tg?.BackButton?.onClick(closeSheet); } catch {}
+function closeSheet() { $('#sheet')?.remove(); updateBack(); }
+
+// ===== кнопка «Назад»: в шапке Telegram и на странице =====
+const hist = [];
+function navTo(t) { if (t !== tab) { hist.push(tab); if (hist.length > 20) hist.shift(); } tab = t; render(); window.scrollTo(0, 0); }
+function goBack() {
+  if ($('#sheet')) return closeSheet();
+  tab = hist.pop() || 'home'; render(); window.scrollTo(0, 0);
+}
+function updateBack() {
+  const need = !!$('#sheet') || (S && tab !== 'home');
+  try { need ? tg?.BackButton?.show() : tg?.BackButton?.hide(); } catch {}
+}
+try { tg?.BackButton?.onClick(goBack); } catch {}
 function toast(t) {
   const el = document.createElement('div'); el.className = 'toast'; el.textContent = t;
   document.body.appendChild(el); setTimeout(() => el.remove(), 2200);
@@ -376,13 +419,18 @@ function form(html, handler, onMount) {
 
 // ================== экраны ==================
 let tab = 'home';
-document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); }));
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => navTo(b.dataset.tab)));
 
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  updateBack();
   if (!S) { $('#nav').classList.add('hidden'); return renderSetup(); }
   $('#nav').classList.remove('hidden');
   ({ home: renderHome, credit: renderCredit, history: renderHistory, settings: renderSettings })[tab]();
+  if (tab !== 'home') {
+    $('#page').insertAdjacentHTML('afterbegin', '<button class="backbtn" id="bBack">‹ Назад</button>');
+    $('#bBack').onclick = goBack;
+  }
 }
 
 function savingsCard() {
@@ -403,15 +451,33 @@ function goalLine() {
     <div class="gbar"><div style="width:${pr}%"></div></div>
   </div>`;
 }
+// карта «Новый кредит»: свободный лимит
 function creditCard() {
-  return `<div class="bank credit" id="ccard">
-    <div class="top"><span>Кредитная</span><div class="chip"></div></div>
+  const frozen = activeLoans().length > 0;
+  return `<div class="bank new">
+    <div class="top"><span>＋ Новый кредит</span><span>${frozen ? '🔒 лимит заморожен' : 'лимит ' + S.pct + '%'}</span></div>
     <div class="sum">${fmt(avail())}</div>
-    <div class="sub">доступно</div>
+    <div class="sub">можно взять сейчас</div>
     <div class="row3">
-      <div><b>${fmt(limit())}</b><span>лимит (${S.pct}%)</span></div>
-      <div><b>${fmt(debt())}</b><span>долг</span></div>
+      <div><b>${fmt(limit())}</b><span>лимит</span></div>
+      <div><b>${fmt(debt())}</b><span>занято</span></div>
       <div><b>${activeLoans().length}</b><span>кредитов</span></div>
+    </div>
+  </div>`;
+}
+// отдельная карта на каждый кредит
+function loanCard(l, i) {
+  const d = loanDebt(l) + loanFines(l), total = cents(l.pays.reduce((a, p) => a + p.a, 0));
+  const paid = cents(total - loanDebt(l)), next = unpaid(l)[0];
+  return `<div class="bank loanc c${i % 4}">
+    <div class="top"><span>${esc(l.name)}</span><div class="chip"></div></div>
+    <div class="sum">${fmt(d)}</div>
+    <div class="sub">осталось вернуть из ${fmt(l.amount)}</div>
+    <div class="mini"><div style="width:${total ? paid / total * 100 : 0}%"></div></div>
+    <div class="row3">
+      <div><b>${fmt(next.a)}</b><span>платёж</span></div>
+      <div><b>${new Date(next.d + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</b><span>срок</span></div>
+      <div><b>${unpaid(l).length}</b><span>осталось</span></div>
     </div>
   </div>`;
 }
@@ -420,7 +486,9 @@ function obligationItem(o) {
   return `<div class="item ${cls}">
     <div class="ic">${o.kind === 'loan' ? '💳' : '💰'}</div>
     <div class="mid"><div class="t">${esc(o.title)}</div><div class="s">${o.kind === 'monthly' ? monthName(o.ym) + ' · ' : ''}${whenText(o.date)}${fineNote(o)}</div></div>
-    <div class="r">${fmt(o.amount + (o.fine || 0))}<br><button class="small" data-pay='${o.kind === 'loan' ? o.id : 'm'}'>Внести</button></div>
+    <div class="r">${fmt(o.amount + (o.fine || 0))}<br>${o.kind === 'loan' && !canPay({ d: o.date })
+      ? `<button class="small locked" disabled>с ${dShort(payOpensOn({ d: o.date }))}</button>`
+      : `<button class="small" data-pay='${o.kind === 'loan' ? o.id : 'm'}'>Внести</button>`}</div>
   </div>`;
 }
 // подпись о штрафе: уже начислен или через сколько дней начнётся
@@ -438,31 +506,41 @@ function bindPayButtons(root) {
 // плашка по ближайшему платежу из списка
 function bannerFor(obs, okText) {
   const first = obs[0];
-  if (!first) return okText ? `<div class="banner ok">✅ ${okText}</div>` : '';
+  // зелёная плашка — только в день, когда внёс (okText передаётся только тогда)
+  if (okText && (!first || !canPay({ d: first.date }) || first.kind === 'monthly' && first.ym > dueYM())) return `<div class="banner ok">✅ ${okText}</div>`;
+  if (!first) return '';
   const n = daysTo(first.date);
   if (n < 0) return `<div class="banner late">⚠️ Просрочено: ${esc(first.title)} — ${fmt(first.amount + first.fine)}${first.fine ? ` (в т.ч. штраф ${fmt(first.fine)})` : graceLeft(first.date) !== null ? `<br><span style="font-weight:400">Штраф начнётся через ${graceLeft(first.date) + 1} дн.</span>` : ''}</div>`;
   if (n <= 3) return `<div class="banner soon">⏰ Платёж ${whenText(first.date)}: ${fmt(first.amount)}</div>`;
   return '';
 }
 
-let homeSlide = 0;   // какая карта открыта на главной (0 — сбережения, 1 — кредитная)
+let homeSlide = 0;   // какая карта открыта: 0 — сбережения, потом кредиты, последняя — «новый кредит»
 
 function renderHome() {
+  const loans = activeLoans();
+  const cards = [savingsCard(), ...loans.map(loanCard), creditCard()];
+  const n = cards.length;
+  if (homeSlide >= n) homeSlide = n - 1;
   $('#page').innerHTML = `
-    <div class="carousel" id="car">${savingsCard()}${creditCard()}</div>
-    <div class="dots" id="dots"><span data-i="0"></span><span data-i="1"></span></div>
+    <div class="carousel" id="car">${cards.join('')}</div>
+    <div class="dots" id="dots">${cards.map((_, i) => `<span data-i="${i}"></span>`).join('')}</div>
     <div id="details"></div>`;
   const car = $('#car');
+  [...car.children].forEach(c => c.insertAdjacentHTML('beforeend', '<span class="tap">подробнее ›</span>'));
   const step = () => car.children[1].offsetLeft - car.children[0].offsetLeft;
   car.scrollLeft = homeSlide * step();
+  const kind = i => i === 0 ? 'save' : i === n - 1 ? 'new' : 'loan';
   const show = i => {
     homeSlide = i;
     document.querySelectorAll('#dots span').forEach(d => d.classList.toggle('on', Number(d.dataset.i) === i));
-    i === 0 ? detailsSavings() : detailsCredit();
+    const k = kind(i);
+    k === 'save' ? detailsSavings() : k === 'new' || !loans[i - 1] ? detailsCredit() : detailsLoan(loans[i - 1]);
   };
   show(homeSlide);
   car.addEventListener('scroll', () => {
-    const i = Math.round(car.scrollLeft / step());
+    if (!car.isConnected) return;   // старая карусель после перерисовки
+    const i = Math.max(0, Math.min(n - 1, Math.round(car.scrollLeft / step())));
     if (i !== homeSlide) { show(i); try { tg?.HapticFeedback?.selectionChanged(); } catch {} }
   }, { passive: true });
   const go = i => car.scrollTo({ left: i * step(), behavior: 'smooth' });
@@ -473,18 +551,25 @@ function renderHome() {
   car.addEventListener('pointerup', e => {
     if (drag === null) return;
     const dx = e.clientX - drag; drag = null;
-    if (Math.abs(dx) > 30) { dragged = true; go(dx < 0 ? 1 : 0); }
+    if (Math.abs(dx) > 30) { dragged = true; go(Math.max(0, Math.min(n - 1, homeSlide + (dx < 0 ? 1 : -1)))); }
   });
-  car.children[0].onclick = () => !dragged && homeSlide !== 0 && go(0);
-  car.children[1].onclick = () => !dragged && homeSlide !== 1 && go(1);
+  // тап по карте: чужая — пролистать к ней, текущая — открыть подробности
+  [...car.children].forEach((c, i) => c.onclick = () => {
+    if (dragged) return;
+    if (i !== homeSlide) return go(i);
+    const k = kind(i);
+    k === 'save' ? cardSavingsSheet() : k === 'new' ? cardCreditSheet() : cardLoanSheet(loans[i - 1]);
+  });
 }
+
+const paidToday = (types, lid) => S.ops.some(o => o.d === today() && types.includes(o.t) && (lid == null || o.lid === lid));
 
 function detailsSavings() {
   const obs = obligations().filter(o => o.kind === 'monthly');
   const nm = S.monthly > 0 ? nextMonthlyYM() : null;
   const recent = S.ops.filter(o => ['start', 'monthly', 'topup', 'fix', 'loan', 'pay', 'early'].includes(o.t)).slice(0, 5);
   $('#details').innerHTML = `
-    ${bannerFor(obs, S.monthly > 0 ? 'Ежемесячное вложение внесено' : '')}
+    ${bannerFor(obs, paidToday(['monthly']) ? 'Ежемесячное вложение внесено' : '')}
     <button id="bTop">＋ Пополнить сбережения</button>
     <h2>Ежемесячное вложение</h2>
     <div class="box">${S.monthly > 0
@@ -496,27 +581,129 @@ function detailsSavings() {
     <div class="box">${recent.length ? recent.map(opItem).join('') : '<div class="empty">Пока пусто</div>'}
       <button class="link" id="bHist">Вся история →</button></div>`;
   $('#bTop').onclick = sheetTopup;
-  $('#bHist').onclick = () => { tab = 'history'; render(); window.scrollTo(0, 0); };
+  $('#bHist').onclick = () => navTo('history');
   bindPayButtons($('#details'));
 }
 
-function detailsCredit() {
-  const obs = obligations().filter(o => o.kind === 'loan');
-  $('#details').innerHTML = `
-    ${bannerFor(obs, S.loans.length ? 'Все платежи по кредитам внесены' : '')}
-    <button id="bTake">＋ Взять в кредит</button>
-    <h2>Ближайшие платежи</h2>
-    <div class="box">${obs.length ? obs.map(obligationItem).join('') : '<div class="empty">Активных кредитов нет 🎉</div>'}
-      ${S.loans.length ? '<button class="link" id="bLoans">Все кредиты и графики →</button>' : ''}</div>
-    <h2>Как считается лимит</h2>
-    <div class="box hint">${S.pct}% от всей подушки ${fmt(cushion())} = <b style="color:var(--text)">${fmt(limit())}</b>.
-      Из них занято ${fmt(debt())}, свободно ${fmt(avail())}. Процент меняется в ⚙️ Настройках.</div>
-    ${S.fine.on ? `<h2>Если просрочить</h2>
+const fineRulesBox = () => S.fine.on ? `<h2>Если просрочить</h2>
     <div class="box hint">${S.fine.grace} дн. льготы после срока, потом разово <b style="color:var(--text)">${fmt(S.fine.fee)}</b>
-      и <b style="color:var(--text)">${S.fine.rate}% в день</b> от просроченной суммы, пока не внесёшь. Штраф добавляется к долгу.</div>` : ''}`;
+      и <b style="color:var(--text)">${S.fine.rate}% в день</b> от просроченной суммы, пока не внесёшь. Штраф добавляется к долгу.</div>` : '';
+
+// под картой конкретного кредита
+function detailsLoan(l) {
+  const next = unpaid(l)[0], fine = fineFor(next.d, next.a), ok = canPay(next);
+  const obs = obligations().filter(o => o.kind === 'loan' && o.id === l.id);
+  $('#details').innerHTML = `
+    ${bannerFor(obs, paidToday(['pay', 'early'], l.id) ? `Платёж внесён. Следующий — ${dFull(next.d)}` : '')}
+    <div class="btns" style="margin-top:0">
+      ${ok ? `<button id="bPay">Внести ${fmt(next.a + fine)}</button>`
+           : `<button class="locked" disabled>🔒 с ${dShort(payOpensOn(next)).replace(/ \d+ г\.$/, '')}</button>`}
+      <button class="ghost" id="bEarly">Досрочно</button>
+    </div>
+    <h2>График</h2>
+    <div class="box sched">${l.pays.map(p => `
+      <div class="${p.paid ? 'paid' : p === next ? 'next' : ''}"><span>${dFull(p.d)} ${new Date(p.d).getFullYear()}</span>
+      <span>${fmt(p.a)}${p.fine ? ` <span style="color:var(--bad)">+${fmt(p.fine)}</span>` : ''}</span></div>`).join('')}</div>
+    ${fineRulesBox()}`;
+  if (ok) $('#bPay').onclick = () => sheetPay(l.id);
+  $('#bEarly').onclick = () => sheetEarly(l.id);
+}
+
+// под картой «Новый кредит»
+function detailsCredit() {
+  const frozen = activeLoans().length > 0;
+  $('#details').innerHTML = `
+    <button id="bTake">＋ Взять в кредит</button>
+    <h2>Как считается лимит</h2>
+    <div class="box hint">${frozen
+      ? `Лимит <b style="color:var(--text)">заморожен на ${fmt(limit())}</b>, пока не закроешь все кредиты — пополнения его не увеличивают.
+         Занято ${fmt(debt())}, свободно ${fmt(avail())}.`
+      : `${S.pct}% от всей подушки ${fmt(cushion())} = <b style="color:var(--text)">${fmt(limit())}</b>.
+         В момент, когда берёшь кредит, лимит замораживается до полного погашения.`}
+      Процент меняется в ⚙️ Настройках.</div>
+    ${S.loans.length ? '<button class="link" id="bLoans">Все кредиты, включая закрытые →</button>' : ''}
+    ${fineRulesBox()}`;
   $('#bTake').onclick = sheetTake;
-  if ($('#bLoans')) $('#bLoans').onclick = () => { tab = 'credit'; render(); window.scrollTo(0, 0); };
-  bindPayButtons($('#details'));
+  if ($('#bLoans')) $('#bLoans').onclick = () => navTo('credit');
+}
+
+// ===== окна подробностей по тапу на карту =====
+const kv = (k, v) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`;
+
+function cardSavingsSheet() {
+  const start = S.ops.filter(o => o.t === 'start').at(-1);
+  const ins = S.ops.filter(o => ['monthly', 'topup'].includes(o.t));
+  const sum = a => cents(a.reduce((s, o) => s + o.a, 0));
+  const monthly = S.ops.filter(o => o.t === 'monthly');
+  const since30 = (() => { const d = new Date(); d.setDate(d.getDate() - 30); return iso(d); })();
+  const last30 = sum(ins.filter(o => o.d >= since30));
+  const moves = S.ops.filter(o => ['start', 'monthly', 'topup', 'fix', 'loan', 'pay', 'early', 'fine'].includes(o.t)).slice(0, 30);
+  openSheet(`<h2>💰 ${esc(S.name)}</h2>
+    <div class="box" style="background:var(--field)">
+      ${kv('Открыта', start ? dFull(start.d) + ' ' + start.d.slice(0, 4) : '—')}
+      ${kv('Стартовая сумма', start ? fmt(start.a) : '—')}
+      ${kv('Сейчас на счёте', fmt(S.savings))}
+      ${kv('В кредитах', debt() ? '−' + fmt(debt()) : '0 €')}
+      ${kv('Вся подушка', fmt(cushion()))}
+    </div>
+    <h2>Статистика внесений</h2>
+    <div class="box" style="background:var(--field)">
+      ${kv('Внесено всего', fmt(sum(ins)) + ` (${ins.length} раз)`)}
+      ${kv('Ежемесячных вложений', monthly.length)}
+      ${kv('В среднем за месяц', monthly.length ? fmt(sum(monthly) / monthly.length) : '—')}
+      ${kv('Самое крупное', ins.length ? fmt(Math.max(...ins.map(o => o.a))) : '—')}
+      ${kv('За последние 30 дней', fmt(last30))}
+      ${kv('Штрафов уплачено', fmt(sum(S.ops.filter(o => o.t === 'fine'))))}
+    </div>
+    <h2>Изменения</h2>
+    <div class="box" style="background:var(--field)">${moves.length ? moves.map(opItem).join('') : '<div class="empty">Пока пусто</div>'}</div>`);
+}
+
+function cardLoanSheet(l) {
+  const total = cents(l.pays.reduce((a, p) => a + p.a, 0)), d = loanDebt(l), f = loanFines(l);
+  const done = l.pays.filter(p => p.paid), onTime = done.filter(p => p.pd <= p.d).length;
+  const fines = cents(l.pays.reduce((a, p) => a + (p.fine || 0), 0));
+  const ops = loanOps(l);
+  const months = new Set(l.pays.map(p => ymOf(p.d))).size;
+  openSheet(`<h2>💳 ${esc(l.name)}</h2>
+    <div class="box" style="background:var(--field)">
+      ${kv('Открыт', dFull(l.created) + ' ' + l.created.slice(0, 4))}
+      ${kv('Взято', fmt(l.amount))}
+      ${kv('Срок сейчас', months + ' мес. · до ' + dFull(l.pays.at(-1).d))}
+      ${kv('Ежемесячный платёж', fmt(l.pays[0].a))}
+      ${kv('Возвращено', fmt(total - d))}
+      ${kv('Осталось', fmt(d) + (f ? ` + штраф ${fmt(f)}` : ''))}
+    </div>
+    <h2>Статистика</h2>
+    <div class="box" style="background:var(--field)">
+      ${kv('Платежей внесено', `${done.length} из ${l.pays.length}`)}
+      ${kv('Вовремя', done.length ? `${onTime} из ${done.length}` : '—')}
+      ${kv('Досрочно погашено', fmt(ops.filter(o => o.t === 'early').reduce((a, o) => a + o.a, 0)))}
+      ${kv('Штрафов уплачено', fmt(fines))}
+    </div>
+    <h2>Изменения</h2>
+    <div class="box" style="background:var(--field)">${ops.length ? ops.map(opItem).join('') : '<div class="empty">Пока пусто</div>'}</div>`);
+}
+
+function cardCreditSheet() {
+  const closed = S.loans.filter(l => !unpaid(l).length);
+  const taken = S.ops.filter(o => o.t === 'loan');
+  openSheet(`<h2>＋ Кредитный лимит</h2>
+    <div class="box" style="background:var(--field)">
+      ${kv('Лимит', fmt(limit()) + (activeLoans().length ? ' 🔒' : ''))}
+      ${kv('Процент от подушки', S.pct + '%')}
+      ${kv('Занято', fmt(debt()))}
+      ${kv('Свободно', fmt(avail()))}
+    </div>
+    <h2>За всё время</h2>
+    <div class="box" style="background:var(--field)">
+      ${kv('Кредитов взято', taken.length)}
+      ${kv('На сумму', fmt(taken.reduce((a, o) => a + o.a, 0)))}
+      ${kv('Закрыто', closed.length)}
+      ${kv('Активных', activeLoans().length)}
+    </div>
+    ${closed.length ? `<h2>Закрытые кредиты</h2><div class="box" style="background:var(--field)">${closed.map(l =>
+      kv(esc(l.name), fmt(l.amount) + ' · ' + dShort(l.created))).join('')}</div>` : ''}`);
 }
 
 function renderCredit() {
@@ -548,7 +735,8 @@ function loanBox(l) {
       <div class="mid"><div class="t">Следующий: ${fmt(next.a + nf)}</div><div class="s">${whenText(next.d)}${fineNote({ date: next.d, fine: nf })}</div></div>
     </div>
     <div class="btns">
-      <button data-lpay="${l.id}">Внести ${fmt(next.a + nf)}</button>
+      ${canPay(next) ? `<button data-lpay="${l.id}">Внести ${fmt(next.a + nf)}</button>`
+                     : `<button class="locked" disabled>Платёж с ${dShort(payOpensOn(next))}</button>`}
       <button class="ghost" data-early="${l.id}">Досрочно</button>
     </div>
     <button class="ghost small" style="margin-top:8px" data-sched="${l.id}">График платежей ▾</button>
@@ -694,7 +882,7 @@ function renderSettings() {
     S = null; savedParts = savedParts || 1;
     try { localStorage.removeItem(PFX + 'all'); } catch {}
     if (cloudOK()) { await cSet(PFX + 'n', '0'); }
-    tab = 'home'; render();
+    tab = 'home'; hist.length = 0; render();
   };
 }
 
@@ -809,7 +997,10 @@ function sheetEarly(id) {
   const raw = await loadRaw();
   try { S = raw ? JSON.parse(raw) : null; } catch { S = null; }
   if (!S) { S = await loadOld(); if (S) await save(); }
-  if (S) { S.fine ??= { ...FINE_DEF }; S.goal ??= null; }   // новые поля для данных из прошлой версии
+  if (S) {   // новые поля для данных из прошлой версии
+    S.fine ??= { ...FINE_DEF }; S.goal ??= null;
+    if (S.lim === undefined) S.lim = activeLoans().length ? liveLimit() : null;
+  }
   render();
 })();
 </script>
